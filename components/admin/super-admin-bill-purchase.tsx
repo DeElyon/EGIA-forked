@@ -66,6 +66,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
   const [items, setItems] = useState<CatalogItem[]>([])
   const [packages, setPackages] = useState<CatalogItem[]>([])
   const [providerId, setProviderId] = useState('')
+  const [dataNetworkId, setDataNetworkId] = useState('')
   const [selectionId, setSelectionId] = useState('')
   const [phone, setPhone] = useState('')
   const [amount, setAmount] = useState('')
@@ -128,6 +129,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     setItems([])
     setPackages([])
     setProviderId('')
+    setDataNetworkId('')
     setSelectionId('')
     setVerifiedMeter(null)
     requestCatalog(service).then((catalog) => {
@@ -253,6 +255,19 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     if (service === 'EXAM_PIN') return itemPrice(packages[0]) * Number(quantity || 0)
     return Number(amount)
   }, [amount, items, packages, quantity, selectionId, service])
+
+  const dataNetworks = useMemo(() => {
+    const networks = new Map<string, CatalogItem>()
+    for (const plan of items) {
+      const id = itemNetworkId(plan)
+      if (id && !networks.has(id)) networks.set(id, { id, name: itemNetworkName(plan) || id })
+    }
+    return [...networks.values()].sort((a, b) => itemName(a).localeCompare(itemName(b)))
+  }, [items])
+  const dataPlans = useMemo(
+    () => items.filter((plan) => itemNetworkId(plan) === dataNetworkId),
+    [dataNetworkId, items],
+  )
 
   async function verifyMeter() {
     if (!providerId || !meterNumber) {
@@ -431,9 +446,17 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                 )}
 
                 {service === 'DATA' && (
-                  <Field label="Data plan">
-                    <Select value={selectionId} onChange={(value) => setSelectionId(value)} options={items} placeholder="Choose a data plan" />
-                  </Field>
+                  <>
+                    <Field label="Network">
+                      <Select value={dataNetworkId} onChange={(value) => { setDataNetworkId(value); setSelectionId('') }} options={dataNetworks} placeholder="Choose a network" />
+                    </Field>
+                    {dataNetworkId && <Field label="Available data plans">
+                      <Select value={selectionId} onChange={(value) => setSelectionId(value)} options={dataPlans} placeholder="Choose a data plan" showPrice />
+                    </Field>}
+                    {!loadingCatalog && items.length > 0 && dataNetworks.length === 0 && (
+                      <p className="text-sm text-amber-800">Network information is unavailable for the current data plans. Please refresh the catalog or try again later.</p>
+                    )}
+                  </>
                 )}
 
                 {providerServices && (
@@ -663,13 +686,14 @@ function PaymentChoice({
   )
 }
 
-function Select({ value, onChange, options, placeholder }: { value: string; onChange: (value: string) => void; options: CatalogItem[]; placeholder: string }) {
+function Select({ value, onChange, options, placeholder, showPrice = false }: { value: string; onChange: (value: string) => void; options: CatalogItem[]; placeholder: string; showPrice?: boolean }) {
   return (
     <select className={inputClass} value={value} onChange={(event) => onChange(event.target.value)} required>
       <option value="">{placeholder}</option>
       {options.map((option, index) => {
         const id = itemId(option)
-        return <option key={`${id}-${index}`} value={id}>{itemName(option)}</option>
+        const price = itemPrice(option)
+        return <option key={`${id}-${index}`} value={id}>{itemName(option)}{showPrice ? ` — ${price > 0 ? `₦${price.toLocaleString('en-NG')}` : 'Price unavailable'}` : ''}</option>
       })}
     </select>
   )
@@ -709,16 +733,44 @@ function itemName(item: CatalogItem) {
     const value = item[key]
     if (typeof value === 'string' && value.trim()) return value
   }
+  if (item.size !== undefined && item.size !== null) {
+    const size = `${item.size}${typeof item.volume === 'string' ? ` ${item.volume}` : ''}`
+    const details = [size, item.validity, item.type].filter((value) => typeof value === 'string' && value.trim())
+    if (details.length) return details.join(' · ')
+  }
   return itemId(item) || 'Unnamed option'
 }
 
 function itemPrice(item?: CatalogItem) {
   if (!item) return 0
-  for (const key of ['amount', 'price', 'cost']) {
+  for (const key of ['amount', 'price', 'amount_paid', 'cost']) {
     const value = Number(item[key])
     if (Number.isFinite(value) && value > 0) return value
   }
   return 0
+}
+
+function itemNetworkId(item: CatalogItem) {
+  for (const key of ['network_id', 'networkId', 'mobile_network_id', 'operator_id', 'operatorId', 'provider_id', 'providerId']) {
+    const value = item[key]
+    if (typeof value === 'string' || typeof value === 'number') return String(value)
+  }
+  const network = item.network
+  if (typeof network === 'string' || typeof network === 'number') return String(network)
+  const record = asRecord(network)
+  const id = record?.id ?? record?.network_id
+  return typeof id === 'string' || typeof id === 'number' ? String(id) : ''
+}
+
+function itemNetworkName(item: CatalogItem) {
+  for (const key of ['network_name', 'networkName', 'mobile_network', 'operator_name', 'operatorName', 'provider_name', 'providerName', 'network', 'operator']) {
+    const value = item[key]
+    if (typeof value === 'string' && value.trim()) return value.trim()
+    const record = asRecord(value)
+    const name = record?.name ?? record?.network_name
+    if (typeof name === 'string' && name.trim()) return name.trim()
+  }
+  return ''
 }
 
 function formatDetails(value: unknown) {

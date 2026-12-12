@@ -95,7 +95,7 @@ export async function resolveBill(input: BillPurchaseInput, idempotencyKey: stri
     const plans = await getBillCatalog('DATA')
     const plan = plans.find((item) => matchesId(item, input.planId))
     if (!plan) throw new Error('Choose a valid data plan from the available options.')
-    amount = numericField(plan, ['amount', 'price', 'cost'])
+    amount = numericField(plan, ['amount', 'price', 'amount_paid', 'cost'])
     if (amount <= 0) throw new Error('The provider did not return a valid price for this data plan.')
     description = String(plan.name || plan.plan_name || plan.plan_size || 'Data plan').slice(0, 100)
     recipientMasked = mask(input.phone)

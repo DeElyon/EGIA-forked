@@ -62,8 +62,15 @@ export async function getAllAdminAssessments() {
     return []
   }
 
+  if (session.user.role !== 'SUPER_ADMIN' && !session.user.schoolId) return []
+
+  const schoolScope = session.user.role === 'SUPER_ADMIN'
+    ? undefined
+    : eq(assessment.schoolId, session.user.schoolId!)
   const allAssessments = await db.query.assessment.findMany({
+    ...(schoolScope ? { where: schoolScope } : {}),
     orderBy: [desc(assessment.updatedAt)],
+    limit: 100,
     with: {
       questions: true,
       subject: true,
