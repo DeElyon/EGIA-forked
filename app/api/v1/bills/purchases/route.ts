@@ -7,7 +7,7 @@ import { db } from '@/lib/db'
 import { platformBillPurchase, walletAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
 import { rateLimit } from '@/lib/rate-limit'
 import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
-import { assertVtuEncryptionKeyConfigured, decryptVtuResult, encryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
+import { assertVtuEncryptionKeyConfigured, decryptVtuResultOrNull, encryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
 import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
 import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
@@ -47,7 +47,7 @@ export async function GET() {
       .limit(50)
     const history = purchases.map(({ encryptedProviderResult, ...purchase }) => ({
       ...purchase,
-      providerResult: encryptedProviderResult ? decryptVtuResult(encryptedProviderResult) : null,
+      providerResult: encryptedProviderResult ? decryptVtuResultOrNull(encryptedProviderResult) : null,
     }))
     return NextResponse.json({ purchases: history, walletBalance: wallet.balance }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {

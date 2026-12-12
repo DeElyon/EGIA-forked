@@ -40,6 +40,15 @@ export function decryptVtuResult(value: string): unknown {
   return decryptValue(value)
 }
 
+export function decryptVtuResultOrNull(value: string): unknown | null {
+  try {
+    return decryptVtuResult(value)
+  } catch (error) {
+    console.error('Stored bill provider result could not be decrypted.', error)
+    return null
+  }
+}
+
 function encryptValue(value: unknown) {
   const iv = randomBytes(12)
   const cipher = createCipheriv('aes-256-gcm', getEncryptionKey(), iv)
