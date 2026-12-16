@@ -12,6 +12,7 @@ import { appointAdultTeacher, getAppointedTeacher } from '@/app/actions/adult-ed
 import { getSchoolStudentControlsAction, saveSchoolStudentControlsAction, SchoolStudentControls } from '@/app/actions/school-controls'
 import { Clock, Gamepad2, MessageSquare } from 'lucide-react'
 import { toast } from 'sonner'
+import { SchoolDeletionRequest } from '@/components/admin/SchoolDeletionRequest'
 
 export default function AdminGeneralSettingsPage() {
   const [teachers, setTeachers] = useState<any[]>([])
@@ -263,6 +264,7 @@ export default function AdminGeneralSettingsPage() {
             </Card>
           </div>
         )}
+        <div className="mt-8"><SchoolDeletionRequest /></div>
       </div>
     </DashboardLayout>
   )

@@ -6,6 +6,7 @@ import {
   validPaystackSignature,
   validatePaystackWebhook,
 } from '../lib/payments/paystack-security.ts'
+import { estimatePaystackFeeNaira, matchesPaystackWalletFunding } from '../lib/wallet/paystack-fees.ts'
 
 test('validPaystackSignature - verifies valid HMAC SHA512 signatures correctly', () => {
   const secret = 'sk_test_mock_paystack_secret_key'
@@ -115,4 +116,22 @@ test('paystackAmountMatches - requires exact kobo conversion from naira to the c
   assert.equal(paystackAmountMatches(516200, 5161.25), false)
   assert.equal(paystackAmountMatches(undefined, 5161.25), false)
   assert.equal(paystackAmountMatches('invalid', 5161.25), false)
+})
+
+test('wallet funding accepts the Paystack fee on top of the requested credit', () => {
+  const result = matchesPaystackWalletFunding(517500, 17500, 5000)
+  assert.deepEqual(result, { matches: true, feesNaira: 175, amountChargedNaira: 5175 })
+  assert.equal(matchesPaystackWalletFunding(517500, 17500, 5000, 500000).matches, true)
+  assert.equal(matchesPaystackWalletFunding(517500, 17500, 5000, 499999).matches, false)
+})
+
+test('wallet funding rejects a charged amount that does not reconcile to requested amount plus fee', () => {
+  assert.equal(matchesPaystackWalletFunding(517500, 17499, 5000).matches, false)
+  assert.equal(matchesPaystackWalletFunding(517500, 17500, 5001).matches, false)
+  assert.equal(matchesPaystackWalletFunding(517500, undefined, 5000).matches, false)
+})
+
+test('deposit checkout fee estimate follows the published local NGN fee schedule', () => {
+  assert.equal(estimatePaystackFeeNaira(5000), 175)
+  assert.equal(estimatePaystackFeeNaira(1000), 15)
 })

@@ -9,27 +9,18 @@ import { getParentWalletSummaryAction } from '@/app/actions/payments'
 import { getPaymentMethodLabel } from '@/lib/payments/display'
 import { createClient } from '@/lib/supabase/client'
 import { Wallet, ShieldCheck, Users, CheckCircle2, RefreshCw, CreditCard, Receipt } from 'lucide-react'
-import { toast } from 'sonner'
 import Link from 'next/link'
+import { WalletPanel } from '@/components/wallet/WalletPanel'
 
 export default function ParentWalletPage() {
-  const [loading, setLoading] = useState(true)
-  const [parentSummary, setParentSummary] = useState<{
-    parent: any
-    children: any[]
-    totalFeesPaid: number
-    paymentsCount: number
-    recentPayments: any[]
-  } | null>(null)
+  const [parentSummary, setParentSummary] = useState<Awaited<ReturnType<typeof getParentWalletSummaryAction>> | null>(null)
 
   const fetchSummary = async () => {
     try {
       const res = await getParentWalletSummaryAction()
       setParentSummary(res)
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Parent wallet fetch error:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -53,6 +44,7 @@ export default function ParentWalletPage() {
   return (
     <DashboardLayout role="parent">
       <div className="p-6 sm:p-10 max-w-6xl mx-auto space-y-8">
+        <WalletPanel />
         {/* PARENT COLOR PALETTE: EMERALD & TEAL GRADIENT HEADER */}
         <div className="p-8 rounded-[2.5rem] bg-gradient-to-r from-emerald-600 via-teal-700 to-emerald-800 text-white shadow-2xl shadow-emerald-600/20 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>

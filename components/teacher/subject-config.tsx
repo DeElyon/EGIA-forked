@@ -22,9 +22,9 @@ export function SubjectConfig({ initialSubjects = [] }: SubjectConfigProps) {
   useEffect(() => {
     async function loadSubjects() {
       const supabase = createClient()
-      const { data } = await supabase.from('subject').select('name').eq('is_active', true).order('name')
+      const { data } = await (supabase.from('subject').select('name').eq('is_active', true).order('name') as any)
       if (data && data.length > 0) {
-        setDbSubjects(data.map(s => String(s.name || '')))
+        setDbSubjects(data.map((s: any) => String(s.name || '')))
       }
     }
     loadSubjects()

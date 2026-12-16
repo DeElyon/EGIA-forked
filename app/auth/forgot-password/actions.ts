@@ -1,195 +1,131 @@
 'use server'
 
+import { createHash, randomBytes } from 'node:crypto'
+import { and, eq, gt, isNull } from 'drizzle-orm'
+import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { rateLimit } from '@/lib/rate-limit'
 import { db } from '@/lib/db'
-import { user as userTable, userRole, parent, teacher, student, school } from '@/lib/db/schema'
-import { eq } from 'drizzle-orm'
-import { createClient } from '@supabase/supabase-js'
-import { sendFCMOtp } from '@/lib/services/notifications'
+import { passwordResetGrants, user as userTable } from '@/lib/db/schema'
+import { generateOtp, storeOtp, verifyOtp } from '@/lib/otp'
+import { sendOtpEmail } from '@/lib/mailer'
+import { getSupabaseSecretKey, getSupabaseUrl } from '@/utils/supabase/config'
 
-function getSupabaseAdminClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL
-  const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
-  if (!url || !secretKey) {
-    throw new Error('Supabase admin credentials missing from environment.')
+const emailSchema = z.string().trim().email().max(254)
+const passwordSchema = z.string()
+  .min(12, 'Choose a password with at least 12 characters.')
+  .max(128, 'Password must be 128 characters or fewer.')
+
+function hashResetToken(token: string) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+export async function requestPasswordResetOtpAction(emailInput: string) {
+  const parsedEmail = emailSchema.safeParse(emailInput)
+  if (!parsedEmail.success) {
+    return { success: false as const, error: 'Enter a valid email address.' }
   }
-  return createClient(url, secretKey, {
+
+  const email = parsedEmail.data.toLowerCase()
+  const limit = rateLimit(`password-reset:${email}`, 3, 15 * 60)
+  if (!limit.allowed) {
+    return { success: false as const, error: 'Too many requests. Please try again later.' }
+  }
+
+  try {
+    const otp = generateOtp()
+    await storeOtp(email, otp, 'PASSWORD_RESET')
+    await sendOtpEmail(email, otp)
+    return {
+      success: true as const,
+      message: 'If an account matches that email, a verification code has been sent.',
+    }
+  } catch (error) {
+    console.error('Password reset verification email could not be sent.', error)
+    return {
+      success: false as const,
+      error: 'Verification email could not be sent. Please try again later.',
+    }
+  }
+}
+
+export async function verifyPasswordResetOtpAction(emailInput: string, otpInput: string) {
+  const parsedEmail = emailSchema.safeParse(emailInput)
+  const otp = otpInput.trim()
+  if (!parsedEmail.success || !/^\d{6}$/.test(otp)) {
+    return { success: false as const, error: 'Enter the email address and six-digit code.' }
+  }
+
+  const email = parsedEmail.data.toLowerCase()
+  const result = await verifyOtp(email, otp, 'PASSWORD_RESET')
+  if (!result.ok) {
+    return { success: false as const, error: 'That code is invalid or expired. Request a new code and try again.' }
+  }
+
+  const resetToken = randomBytes(32).toString('base64url')
+  try {
+    await db.insert(passwordResetGrants).values({
+      id: randomBytes(16).toString('hex'),
+      email,
+      tokenHash: hashResetToken(resetToken),
+      expiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    })
+  } catch (error) {
+    console.error('Could not create password reset authorization grant.', error)
+    return { success: false as const, error: 'Password recovery is temporarily unavailable. Request a new code.' }
+  }
+
+  return { success: true as const, resetToken }
+}
+
+export async function resetPasswordWithGrantAction(tokenInput: string, passwordInput: string) {
+  const parsedPassword = passwordSchema.safeParse(passwordInput)
+  const token = tokenInput.trim()
+  if (!parsedPassword.success) {
+    return { success: false as const, error: parsedPassword.error.issues[0]?.message || 'Choose a valid password.' }
+  }
+  if (!/^[A-Za-z0-9_-]{40,50}$/.test(token)) {
+    return { success: false as const, error: 'Password reset authorization is invalid or expired. Request a new code.' }
+  }
+
+  const now = new Date()
+  const [grant] = await db.update(passwordResetGrants)
+    .set({ usedAt: now })
+    .where(and(
+      eq(passwordResetGrants.tokenHash, hashResetToken(token)),
+      isNull(passwordResetGrants.usedAt),
+      gt(passwordResetGrants.expiresAt, now),
+    ))
+    .returning({ email: passwordResetGrants.email })
+
+  if (!grant) {
+    return { success: false as const, error: 'Password reset authorization is invalid or expired. Request a new code.' }
+  }
+
+  const account = await db.query.user.findFirst({
+    where: eq(userTable.email, grant.email),
+    columns: { id: true },
+  })
+
+  // Keep the response the same for addresses without an application account.
+  if (!account) return { success: true as const }
+
+  const secretKey = getSupabaseSecretKey()
+  if (!secretKey) {
+    console.error('Supabase admin credentials are unavailable for password recovery.')
+    return { success: false as const, error: 'Password recovery is temporarily unavailable. Request a new code.' }
+  }
+
+  const supabaseAdmin = createSupabaseAdminClient(getSupabaseUrl(), secretKey, {
     auth: { autoRefreshToken: false, persistSession: false },
   })
-}
-
-export interface VerifyForgotPasswordEmailResult {
-  success: boolean
-  error?: string
-  verificationType?: 'PHONE' | 'SCHOOL_CODE'
-  role?: string
-  userId?: string
-}
-
-export async function verifyForgotPasswordEmailAction(emailInput: string): Promise<VerifyForgotPasswordEmailResult> {
-  const email = emailInput.trim().toLowerCase()
-  if (!email) {
-    return { success: false, error: 'Please enter your registered email address.' }
-  }
-
-  const userRecord = await db.query.user.findFirst({
-    where: eq(userTable.email, email),
+  const { error } = await supabaseAdmin.auth.admin.updateUserById(account.id, {
+    password: parsedPassword.data,
   })
-
-  // Return generic response if email is not found to prevent account enumeration
-  if (!userRecord) {
-    return {
-      success: true,
-      verificationType: 'PHONE',
-      role: 'PARENT',
-      userId: 'generic-notice',
-    }
+  if (error) {
+    console.error('Supabase Auth password recovery failed.', { userId: account.id, error })
+    return { success: false as const, error: 'Password could not be updated. Request a new code and try again.' }
   }
 
-  const userRoles = await db.select().from(userRole).where(eq(userRole.userId, userRecord.id))
-  const primaryRole = userRoles[0]?.role?.toUpperCase() || ''
-
-  const isStudentRole = primaryRole === 'STUDENT' || primaryRole === 'PUPIL'
-  const verificationType = isStudentRole ? 'SCHOOL_CODE' : 'PHONE'
-
-  // Transmit real-time high-priority FCM OTP to the user's registered device
-  const generatedOtp = Math.floor(100000 + Math.random() * 900000).toString()
-  try {
-    await sendFCMOtp({
-      userId: userRecord.id,
-      title: 'Password Reset Verification Code',
-      otpCode: generatedOtp,
-      type: 'FORGOT_PASSWORD',
-    })
-  } catch (err) {
-    console.warn('FCM OTP dispatch for forgot password encountered non-fatal error:', err)
-  }
-
-  return {
-    success: true,
-    verificationType,
-    role: primaryRole,
-    userId: userRecord.id,
-  }
-}
-
-export interface ConfirmForgotPasswordVerificationResult {
-  success: boolean
-  error?: string
-}
-
-export async function confirmForgotPasswordVerificationAction(
-  userId: string,
-  verificationType: 'PHONE' | 'SCHOOL_CODE',
-  verificationInput: string
-): Promise<ConfirmForgotPasswordVerificationResult> {
-  const cleanInput = verificationInput.trim()
-  if (!cleanInput) {
-    return {
-      success: false,
-      error: verificationType === 'PHONE' ? 'Please enter the last 4 digits of your phone number.' : 'Please enter your school code.',
-    }
-  }
-
-  if (userId === 'generic-notice') {
-    return { success: false, error: 'Verification failed. Please check your information and try again.' }
-  }
-
-  if (verificationType === 'PHONE') {
-    let registeredPhone = ''
-
-    const userRecord = await db.query.user.findFirst({ where: eq(userTable.id, userId) })
-    if (userRecord?.schoolId) {
-      const schoolRecord = await db.query.school.findFirst({ where: eq(school.id, userRecord.schoolId) })
-      if (schoolRecord?.adminPhone) {
-        registeredPhone = schoolRecord.adminPhone
-      }
-    }
-
-    if (!registeredPhone) {
-      const teacherRecord = await db.query.teacher.findFirst({ where: eq(teacher.userId, userId) })
-      if (teacherRecord?.phoneNumber) {
-        registeredPhone = teacherRecord.phoneNumber
-      }
-    }
-
-    if (!registeredPhone) {
-      const parentRecord = await db.query.parent.findFirst({ where: eq(parent.userId, userId) })
-      if (parentRecord?.phoneNumber) {
-        registeredPhone = parentRecord.phoneNumber
-      }
-    }
-
-    if (!registeredPhone) {
-      return { success: false, error: 'Verification failed. Please check your information and try again.' }
-    }
-
-    const digitsOnly = registeredPhone.replace(/\D/g, '')
-    const lastFour = digitsOnly.slice(-4)
-
-    if (cleanInput.replace(/\D/g, '') !== lastFour) {
-      return { success: false, error: 'The digits entered do not match our records.' }
-    }
-
-    return { success: true }
-  } else {
-    const studentRecord = await db.query.student.findFirst({ where: eq(student.userId, userId) })
-    let schoolId = studentRecord?.schoolId
-
-    if (!schoolId) {
-      const userRecord = await db.query.user.findFirst({ where: eq(userTable.id, userId) })
-      schoolId = userRecord?.schoolId || null
-    }
-
-    if (!schoolId) {
-      return { success: false, error: 'Verification failed. Please check your information and try again.' }
-    }
-
-    const schoolRecord = await db.query.school.findFirst({ where: eq(school.id, schoolId) })
-    if (!schoolRecord) {
-      return { success: false, error: 'Verification failed. Please check your information and try again.' }
-    }
-
-    if (cleanInput.toUpperCase() !== schoolRecord.code.toUpperCase()) {
-      return { success: false, error: 'Invalid school code.' }
-    }
-
-    return { success: true }
-  }
-}
-
-export interface ResetForgotPasswordPasswordResult {
-  success: boolean
-  error?: string
-}
-
-export async function resetForgotPasswordPasswordAction(
-  userId: string,
-  newPassword: string
-): Promise<ResetForgotPasswordPasswordResult> {
-  if (!newPassword || newPassword.length < 8) {
-    return { success: false, error: 'Password must be at least 8 characters in length.' }
-  }
-
-  if (userId === 'generic-notice') {
-    return { success: false, error: 'Password reset could not be completed.' }
-  }
-
-  try {
-    const supabaseAdmin = getSupabaseAdminClient()
-
-    // Update password exclusively in Supabase Auth via Admin API
-    const { error: authError } = await supabaseAdmin.auth.admin.updateUserById(userId, {
-      password: newPassword,
-    })
-
-    if (authError) {
-      console.error('Supabase Auth password reset error:', authError)
-      return { success: false, error: 'Password reset could not be completed with Auth provider.' }
-    }
-
-    return { success: true }
-  } catch (err: unknown) {
-    console.error('Real-time password reset failed:', err)
-    return { success: false, error: 'Failed to update password.' }
-  }
+  return { success: true as const }
 }

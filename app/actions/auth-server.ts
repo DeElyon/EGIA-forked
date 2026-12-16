@@ -2,20 +2,60 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { getSiteUrl, getSupabaseSecretKey, getSupabaseUrl, isSupabaseConfigured } from '@/utils/supabase/config'
-import { cookies } from 'next/headers'
+import { cookies, headers } from 'next/headers'
 import { db } from '@/lib/db'
-import { user as userTable, userRole, parent, teacher, student, school } from '@/lib/db/schema'
+import { user as userTable, userRole, parent, teacher, student, school, schoolAdminRoles } from '@/lib/db/schema'
 import { eq, and, or, isNull } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { generateAdmissionNumber, generateStaffId } from '@/lib/id'
 import { createClient as createSupabaseAdminClient, type User as SupabaseUser } from '@supabase/supabase-js'
 import { withCircuitBreaker } from '@/lib/resilience'
 import { isSuperAdminEmail } from '@/lib/auth/super-admin'
+import { rateLimit } from '@/lib/rate-limit'
+import { getTrustedClientIp } from '@/lib/auth/trusted-client-ip'
+import {
+  canLinkWard,
+  isValidEmail,
+  normalizeEmail,
+  portalRoleMatches,
+  validateRegistrationPassword,
+} from '@/lib/auth/portal-role-policy'
 
 type AuthRole = 'STUDENT' | 'TEACHER' | 'PARENT' | 'ADMIN'
 
-function normalizeEmail(email: string) {
-  return email.trim().toLowerCase()
+async function getRequestIp(): Promise<string | null> {
+  try {
+    const headerStore = await headers()
+    return getTrustedClientIp(headerStore)
+  } catch {
+    return null
+  }
+}
+
+async function guardRegistration(scope: string, email: string) {
+  const ip = await getRequestIp()
+  const ipLimit = ip ? rateLimit(`register:${scope}:ip:${ip}`, 8, 15 * 60) : null
+  if (ipLimit && !ipLimit.allowed) {
+    return 'Too many registration attempts. Please wait a few minutes and try again.'
+  }
+  const emailLimit = rateLimit(`register:${scope}:email:${email}`, 3, 60 * 60)
+  if (!emailLimit.allowed) {
+    return 'Too many registration attempts for this email address. Please try again later.'
+  }
+  return null
+}
+
+async function guardLogin(scope: string, identifier: string) {
+  const ip = await getRequestIp()
+  const identityLimit = rateLimit(`login:${scope}:id:${identifier.toLowerCase()}`, 10, 5 * 60)
+  if (!identityLimit.allowed) {
+    return 'Too many sign-in attempts. Please wait and try again.'
+  }
+  const ipLimit = ip ? rateLimit(`login:${scope}:ip:${ip}`, 40, 5 * 60) : null
+  if (ipLimit && !ipLimit.allowed) {
+    return 'Too many sign-in attempts from this network. Please wait and try again.'
+  }
+  return null
 }
 
 function authAdminClient() {
@@ -34,21 +74,6 @@ function isDuplicateSignup(user: SupabaseUser | null, error?: { message?: string
     message.includes('already exists') ||
     (Array.isArray(user?.identities) && user.identities.length === 0)
   )
-}
-
-async function findAuthUserByEmail(adminClient: ReturnType<typeof authAdminClient>, email: string) {
-  if (!adminClient) return null
-
-  for (let page = 1; page <= 20; page += 1) {
-    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage: 1000 })
-    if (error) throw error
-
-    const found = data.users.find((user) => user.email?.toLowerCase() === email)
-    if (found) return found
-    if (data.users.length < 1000) return null
-  }
-
-  return null
 }
 
 async function provisionAuthUser(params: {
@@ -91,23 +116,10 @@ async function provisionAuthUser(params: {
         return { error: createResult.error?.message || 'Could not create the Supabase account. Please try again.' }
       }
 
-      const existingUser = await withCircuitBreaker('supabase-auth-admin', () => findAuthUserByEmail(adminClient, email))
-      if (!existingUser) {
-        return { error: 'A Supabase Auth account already exists, but it could not be loaded for profile linking.' }
-      }
-
-      const updateResult = await withCircuitBreaker('supabase-auth-admin', () =>
-        adminClient.auth.admin.updateUserById(existingUser.id, {
-          password: params.password,
-          user_metadata: { ...existingUser.user_metadata, ...metadata },
-        }),
-      )
-
-      if (updateResult.error) {
-        return { error: updateResult.error.message }
-      }
-
-      return { userId: existingUser.id, email, created: false }
+      // Never reset the password of an existing account from a public
+      // registration request. That would allow anyone who knows an email to
+      // take over the account.
+      return { error: 'An account with this email already exists. Please sign in instead.' }
     } catch (error: any) {
       return { error: error?.message || 'Supabase authentication is temporarily unavailable.' }
     }
@@ -137,24 +149,9 @@ async function provisionAuthUser(params: {
     return { error: signUpResult.error?.message || 'Could not create the Supabase account. Please try again.' }
   }
 
-  let signInResult
-  try {
-    signInResult = await withCircuitBreaker('supabase-auth', () =>
-      supabase.auth.signInWithPassword({ email, password: params.password }),
-    )
-  } catch (error: any) {
-    return { error: error?.message || 'Supabase authentication is temporarily unavailable.' }
-  }
-
-  if (signInResult.error || !signInResult.data.user) {
-    return {
-      error:
-        'An account already exists in Supabase Auth, but this password could not verify it. Use the existing account password or contact support.',
-    }
-  }
-
-  await supabase.auth.updateUser({ data: { ...signInResult.data.user.user_metadata, ...metadata } })
-  return { userId: signInResult.data.user.id, email, created: false }
+  // Do not attempt to sign in (or reset the password) here. Registration is not
+  // proof of ownership of an existing account.
+  return { error: 'An account with this email already exists. Please sign in instead.' }
 }
 
 async function deleteAuthUserIfCreated(userId: string | null, created: boolean) {
@@ -185,6 +182,7 @@ export async function registerParentTeacher(data: any) {
 }
 
 export async function registerStudent(data: any) {
+  if (!data || typeof data !== 'object') return { error: 'Invalid registration details.' }
   const {
     firstName,
     middleName,
@@ -199,6 +197,16 @@ export async function registerStudent(data: any) {
     schoolCode
   } = data
   const emailAddress = normalizeEmail(email)
+
+  if (!isValidEmail(emailAddress)) return { error: 'Enter a valid email address.' }
+  if (!String(firstName ?? '').trim() || !String(lastName ?? '').trim()) {
+    return { error: 'First name and last name are required.' }
+  }
+  if (!String(studentClass ?? '').trim()) return { error: 'Select a class.' }
+  const passwordError = validateRegistrationPassword(password)
+  if (passwordError) return { error: passwordError }
+  const guardError = await guardRegistration('student', emailAddress)
+  if (guardError) return { error: guardError }
 
   if (!schoolCode?.trim()) {
     return { error: 'School Registration Code is required.' }
@@ -311,19 +319,40 @@ export async function registerStudent(data: any) {
 }
 
 export async function registerParent(data: any) {
+  if (!data || typeof data !== 'object') return { error: 'Invalid registration details.' }
   const { firstName, lastName, email, phone, occupation, profileImage, password, schoolCode } = data
   const emailAddress = normalizeEmail(email)
-  const wardsList: string[] = Array.isArray(data.wardAdmissionNumbers)
-    ? [...new Set<string>(data.wardAdmissionNumbers.map((value: unknown): string => String(value).trim().toUpperCase()).filter(Boolean))]
+  const rawWards = Array.isArray(data.wardAdmissionNumbers)
+    ? data.wardAdmissionNumbers
     : data.wardAdmissionNumber
-    ? [String(data.wardAdmissionNumber).trim().toUpperCase()]
+    ? [data.wardAdmissionNumber]
     : []
+  const wardsList: string[] = [...new Set<string>(
+    rawWards
+      .map((value: unknown): string => String(value).trim().toUpperCase())
+      .filter(Boolean),
+  )]
+
+  if (!isValidEmail(emailAddress)) return { error: 'Enter a valid email address.' }
+  if (!String(firstName ?? '').trim() || !String(lastName ?? '').trim()) {
+    return { error: 'First name and last name are required.' }
+  }
+  const passwordError = validateRegistrationPassword(password)
+  if (passwordError) return { error: passwordError }
+  const guardError = await guardRegistration('parent', emailAddress)
+  if (guardError) return { error: guardError }
 
   if (!schoolCode?.trim()) {
     return { error: 'A valid school registration code is required to link a ward.' }
   }
   if (!wardsList.length) {
     return { error: 'At least one ward admission number is required.' }
+  }
+  if (wardsList.length > 5) {
+    return { error: 'A parent account can be linked to a maximum of 5 children.' }
+  }
+  if (wardsList.some((ward) => !/^[A-Z0-9-]{4,40}$/.test(ward))) {
+    return { error: 'Enter valid admission numbers.' }
   }
 
   let schoolId: string | null = null
@@ -444,9 +473,19 @@ export async function registerParent(data: any) {
 }
 
 export async function registerTeacher(data: any) {
+  if (!data || typeof data !== 'object') return { error: 'Invalid registration details.' }
   const { firstName, lastName, email, phone, phoneNumber, profileImage, password, schoolCode, isAlsoParent, wardAdmissionNumber } = data
   const emailAddress = normalizeEmail(email)
   const teacherPhone = phoneNumber || phone || null
+
+  if (!isValidEmail(emailAddress)) return { error: 'Enter a valid email address.' }
+  if (!String(firstName ?? '').trim() || !String(lastName ?? '').trim()) {
+    return { error: 'First name and last name are required.' }
+  }
+  const passwordError = validateRegistrationPassword(password)
+  if (passwordError) return { error: passwordError }
+  const guardError = await guardRegistration('teacher', emailAddress)
+  if (guardError) return { error: guardError }
 
   if (!schoolCode?.trim()) {
     return { error: 'School Registration Code is required.' }
@@ -454,6 +493,7 @@ export async function registerTeacher(data: any) {
 
   let schoolId: string | null = null
   let schoolName: string | null = null
+  let schoolAllowsParents = true
   if (schoolCode) {
     const schoolRec = await db.query.school.findFirst({
       where: eq(school.code, schoolCode.trim().toUpperCase())
@@ -463,6 +503,7 @@ export async function registerTeacher(data: any) {
     }
     schoolId = schoolRec.id
     schoolName = schoolRec.name
+    schoolAllowsParents = schoolRec.allowParents
   }
 
   const existingUser = await db.query.user.findFirst({
@@ -542,7 +583,7 @@ export async function registerTeacher(data: any) {
       })
 
       // If teacher indicated they are also a Parent, seamlessly create Parent profile and link ward
-      if (isAlsoParent) {
+      if (isAlsoParent && schoolAllowsParents && schoolId) {
         const parentId = randomUUID()
         await tx.insert(userRole).values({
           id: randomUUID(),
@@ -562,11 +603,24 @@ export async function registerTeacher(data: any) {
         }).onConflictDoNothing()
 
         if (wardAdmissionNumber) {
-          const ward = await tx.query.student.findFirst({
-            where: eq(student.admissionNumber, wardAdmissionNumber.trim().toUpperCase())
-          })
-          if (ward) {
-            await tx.update(student).set({ parentId }).where(eq(student.id, ward.id))
+          const normalizedWard = String(wardAdmissionNumber).trim().toUpperCase()
+          if (/^[A-Z0-9-]{4,40}$/.test(normalizedWard)) {
+            const ward = await tx.query.student.findFirst({
+              where: and(
+                eq(student.admissionNumber, normalizedWard),
+                eq(student.schoolId, schoolId),
+                isNull(student.parentId),
+              ),
+            })
+            if (ward && canLinkWard({
+              wardSchoolId: ward.schoolId,
+              actorSchoolId: schoolId,
+              wardParentId: ward.parentId,
+            })) {
+              await tx.update(student)
+                .set({ parentId })
+                .where(and(eq(student.id, ward.id), eq(student.schoolId, schoolId), isNull(student.parentId)))
+            }
           }
         }
       }
@@ -587,107 +641,42 @@ export async function registerTeacher(data: any) {
 export async function loginStudent(data: any) {
   const cookieStore = await cookies()
   const supabase = createClient(cookieStore)
-  const admissionNumber = (data.admissionNumber || '').toString().toUpperCase().trim()
-  const userPassword = data.password
+  const admissionNumber = String(data?.admissionNumber ?? '').toUpperCase().trim()
+  const userPassword = data?.password
 
-  if (!admissionNumber) {
-    return { error: 'Please provide a valid admission number.' }
+  if (!admissionNumber || !/^[A-Z0-9-]{4,40}$/.test(admissionNumber)) {
+    return { error: 'Invalid admission number or password.' }
   }
+  if (typeof userPassword !== 'string' || !userPassword || userPassword.length > 256) {
+    return { error: 'Password is required for this account.' }
+  }
+  const guardError = await guardLogin('student', admissionNumber)
+  if (guardError) return { error: guardError }
 
   const existingStudent = await db.query.student.findFirst({
     where: eq(student.admissionNumber, admissionNumber)
   })
 
-  if (!existingStudent) {
-    return { error: 'Admission number not found. Please contact the school administration.' }
+  // Never create or reset a password here. An admission number is public
+  // information and must not be sufficient to claim an account.
+  if (!existingStudent?.userId) {
+    return { error: 'Invalid admission number or password. Contact the school administration if you need help accessing your account.' }
   }
 
-  if (!userPassword) {
-    return { error: 'Password is required for this account.' }
+  const userRecord = await db.query.user.findFirst({
+    where: eq(userTable.id, existingStudent.userId),
+  })
+  if (!userRecord?.email) {
+    return { error: 'Invalid admission number or password. Contact the school administration if you need help accessing your account.' }
   }
 
-  let resolvedEmail = `student.${admissionNumber.toLowerCase()}@portal.el.local`
-  if (existingStudent.userId) {
-    const userRecord = await db.query.user.findFirst({
-      where: eq(userTable.id, existingStudent.userId)
-    })
-    if (userRecord?.email) {
-      resolvedEmail = userRecord.email
-    }
-  }
-
-  let realUserId = existingStudent.userId || null
-
-  if (getSupabaseSecretKey()) {
-    try {
-      const adminClient = authAdminClient()
-      if (adminClient) {
-        const existingAuthUser = await findAuthUserByEmail(adminClient, resolvedEmail)
-
-        if (!existingAuthUser) {
-          const { data: created, error: createError } = await adminClient.auth.admin.createUser({
-            id: existingStudent.userId || undefined,
-            email: resolvedEmail,
-            password: userPassword,
-            email_confirm: true,
-            user_metadata: {
-              full_name: `${existingStudent.firstName} ${existingStudent.lastName}`,
-              role: 'STUDENT',
-              admission_number: admissionNumber
-            }
-          })
-          if (!createError && created.user) {
-            realUserId = created.user.id
-          }
-        } else {
-          const { data: updated, error: updateError } = await adminClient.auth.admin.updateUserById(existingAuthUser.id, {
-            password: userPassword,
-            user_metadata: {
-              ...existingAuthUser.user_metadata,
-              role: 'STUDENT',
-              admission_number: admissionNumber
-            }
-          })
-          if (!updateError) realUserId = existingAuthUser.id
-        }
-
-        if (realUserId) {
-          await db.transaction(async (tx) => {
-            const existingLocalUser = await tx.query.user.findFirst({
-              where: eq(userTable.id, realUserId!)
-            })
-            if (!existingLocalUser) {
-              await tx.insert(userTable).values({
-                id: realUserId!,
-                email: resolvedEmail,
-                name: `${existingStudent.firstName} ${existingStudent.lastName}`
-              }).onConflictDoNothing()
-            }
-
-            await tx.insert(userRole).values({
-              id: randomUUID(),
-              userId: realUserId!,
-              role: 'STUDENT'
-            }).onConflictDoNothing()
-
-            await tx.update(student)
-              .set({ userId: realUserId!, updatedAt: new Date() })
-              .where(eq(student.id, existingStudent.id))
-          })
-        }
-      }
-    } catch (err) {
-      console.warn('[Auth] Mappings self-heal/sync failed during student login:', err)
-    }
-  }
-
-  const { data: authData, error: authError } = await supabase.auth.signInWithPassword({
-    email: resolvedEmail,
-    password: userPassword
+  const { error: authError } = await supabase.auth.signInWithPassword({
+    email: userRecord.email,
+    password: userPassword,
   })
 
   if (authError) {
-    return { error: authError.message }
+    return { error: 'Invalid admission number or password.' }
   }
 
   return { success: true }
@@ -701,58 +690,63 @@ export async function loginRole(data: {
 }) {
   const cookieStore = await cookies()
   const supabase = createClient(cookieStore)
-  const selectedRole = data.role?.toUpperCase()
-  const identifier = (data.identifier || '').trim()
+  const selectedRole = String(data?.role ?? '').trim().toUpperCase()
+  const identifier = String(data?.identifier ?? '').trim()
+  const password = data?.password
 
-  if (!identifier || !data.password) {
+  if (!identifier || typeof password !== 'string' || !password || password.length > 256) {
     return { error: 'Email or staff ID and password are required.' }
   }
+  if (!['TEACHER', 'PARENT', 'ADMIN', 'SCHOOL_ADMIN', 'SUPER_ADMIN'].includes(selectedRole)) {
+    return { error: 'Choose a valid sign-in portal.' }
+  }
+  const guardError = await guardLogin('role', identifier)
+  if (guardError) return { error: guardError }
 
   let email = normalizeEmail(identifier)
 
-  if (selectedRole === 'SUPER_ADMIN') {
-    const isSuperAdmin = await isSuperAdminEmail(email)
-    if (!isSuperAdmin) {
-      return { error: 'Access denied: Only authorized Super Admin email can access this portal.' }
-    }
-  }
-
-  if (selectedRole === 'TEACHER' && identifier.includes('-ST-')) {
+  if (!email.includes('@')) {
     const teacherProfile = await db.query.teacher.findFirst({
       where: eq(teacher.staffCode, identifier.toUpperCase()),
       with: { user: true },
     })
-
-    if (!teacherProfile?.user?.email) {
-      return { error: `No staff found with Staff ID '${identifier.toUpperCase()}'.` }
+    if (teacherProfile?.user?.email) {
+      email = normalizeEmail(teacherProfile.user.email)
     }
+  }
 
-    email = normalizeEmail(teacherProfile.user.email)
+  if (!isValidEmail(email)) {
+    return { error: 'Invalid credentials or account not found.' }
+  }
+
+  if (selectedRole === 'SUPER_ADMIN' && !(await isSuperAdminEmail(email))) {
+    return { error: 'Access denied: Only authorized Super Admin email can access this portal.' }
   }
 
   let signInResult
   try {
     signInResult = await withCircuitBreaker('supabase-auth', () =>
-      supabase.auth.signInWithPassword({ email, password: data.password }),
+      supabase.auth.signInWithPassword({ email, password }),
     )
   } catch (error: any) {
     return { error: error?.message || 'Supabase authentication is temporarily unavailable.' }
   }
 
-  if (signInResult.error) return { error: signInResult.error.message }
+  if (signInResult.error) return { error: 'Invalid credentials or account not found.' }
   if (!signInResult.data.user) return { error: 'Sign-in failed. Please try again.' }
 
   const userId = signInResult.data.user.id
 
-  // Synchronize user record in Supabase Database
+  // Synchronize the public user record, but never derive or grant a role from
+  // client input. Roles are read from the database below.
   try {
     const existingLocalUser = await db.query.user.findFirst({
-      where: or(eq(userTable.id, userId), eq(userTable.email, email))
+      where: or(eq(userTable.id, userId), eq(userTable.email, email)),
     })
     if (!existingLocalUser) {
       await db.insert(userTable).values({
         id: userId,
-        email: email,
+        email,
         name: signInResult.data.user.user_metadata?.full_name || 'User',
       }).onConflictDoNothing()
     }
@@ -760,44 +754,30 @@ export async function loginRole(data: {
     console.warn('[Auth] User sync warning on login:', syncErr)
   }
 
-  // Verify user's assigned role from database userRole table
-  const existingRole = await db.query.userRole.findFirst({
+  const storedRoles = await db.query.userRole.findMany({
     where: eq(userRole.userId, userId),
+    columns: { role: true },
   })
+  const hasMatchingRole = storedRoles.some((record) => portalRoleMatches(selectedRole, record.role))
 
-  const targetRoleName = selectedRole === 'SCHOOL_ADMIN' ? 'ADMIN' : selectedRole
-
-  if (existingRole && existingRole.role !== targetRoleName && existingRole.role !== 'SUPER_ADMIN') {
-    return { error: `This account is registered as '${existingRole.role}' and cannot access the '${selectedRole}' portal.` }
+  if (!hasMatchingRole) {
+    await supabase.auth.signOut()
+    return { error: `This account is not authorized for the ${selectedRole.replaceAll('_', ' ').toLowerCase()} portal.` }
   }
 
-  if (!existingRole) {
-    await db.insert(userRole).values({
-      id: randomUUID(),
-      userId: userId,
-      role: targetRoleName
-    }).onConflictDoNothing()
+  if (selectedRole === 'SUPER_ADMIN' && !(await isSuperAdminEmail(email))) {
+    await supabase.auth.signOut()
+    return { error: 'Access denied: This account is not an authorized Super Admin.' }
   }
 
-  // Update or insert schoolAdminRoles level if adminLevel is supplied
-  if (data.adminLevel && (targetRoleName === 'ADMIN' || selectedRole === 'SCHOOL_ADMIN')) {
-    try {
-      const userRec = await db.query.user.findFirst({ where: eq(userTable.id, userId) })
-      if (userRec?.schoolId) {
-        const { schoolAdminRoles } = await import('@/lib/db/schema')
-        await db.insert(schoolAdminRoles).values({
-          id: randomUUID(),
-          schoolId: userRec.schoolId,
-          userId: userId,
-          level: data.adminLevel,
-          isActive: true,
-        }).onConflictDoUpdate({
-          target: [schoolAdminRoles.schoolId, schoolAdminRoles.userId],
-          set: { level: data.adminLevel }
-        })
-      }
-    } catch (err) {
-      console.warn('[Auth] Could not update schoolAdminRoles level on login:', err)
+  if (selectedRole === 'SCHOOL_ADMIN') {
+    const activeAdminRole = await db.query.schoolAdminRoles.findFirst({
+      where: and(eq(schoolAdminRoles.userId, userId), eq(schoolAdminRoles.isActive, true)),
+      columns: { id: true },
+    })
+    if (!activeAdminRole) {
+      await supabase.auth.signOut()
+      return { error: 'Your school administrator access is not active yet.' }
     }
   }
 

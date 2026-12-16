@@ -1,0 +1,376 @@
+import { randomUUID } from 'node:crypto'
+import bcrypt from 'bcryptjs'
+import { and, desc, eq, sql } from 'drizzle-orm'
+import { NextResponse } from 'next/server'
+import { z } from 'zod'
+import { db } from '@/lib/db'
+import { platformBillPurchase, walletAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
+import { rateLimit } from '@/lib/rate-limit'
+import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
+import { assertVtuEncryptionKeyConfigured, decryptVtuResultOrNull, encryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
+import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
+import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
+import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
+import { paystackApiUrl } from '@/lib/payments/paystack-url'
+
+const requestSchema = z.object({
+  paymentMethod: z.enum(['WALLET', 'PAYSTACK']),
+  pin: z.string().regex(/^\d{6}$/).optional(),
+  bill: billPurchaseSchema,
+}).strict()
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export async function GET() {
+  try {
+    const actor = await getWalletContext()
+    if (!['TEACHER', 'SCHOOL_ADMIN', 'PARENT'].includes(actor.role)) {
+      return NextResponse.json({ error: 'Your role is not permitted to buy bills.' }, { status: 403 })
+    }
+    const wallet = await getOrCreateWallet(actor)
+    if (wallet.schoolId !== actor.schoolId) {
+      return NextResponse.json({ error: 'Wallet does not belong to the active school.' }, { status: 403 })
+    }
+    const purchases = await db.select({
+      id: platformBillPurchase.id,
+      service: platformBillPurchase.service,
+      status: platformBillPurchase.status,
+      paymentMethod: platformBillPurchase.paymentMethod,
+      paymentReference: platformBillPurchase.paymentReference,
+      amount: platformBillPurchase.amount,
+      recipientMasked: platformBillPurchase.recipientMasked,
+      description: platformBillPurchase.description,
+      encryptedProviderResult: platformBillPurchase.encryptedProviderResult,
+      createdAt: platformBillPurchase.createdAt,
+    }).from(platformBillPurchase)
+      .where(and(eq(platformBillPurchase.createdBy, actor.userId), eq(platformBillPurchase.schoolId, actor.schoolId!)))
+      .orderBy(desc(platformBillPurchase.createdAt))
+      .limit(50)
+    const history = purchases.map(({ encryptedProviderResult, ...purchase }) => ({
+      ...purchase,
+      providerResult: encryptedProviderResult ? decryptVtuResultOrNull(encryptedProviderResult) : null,
+    }))
+    return NextResponse.json({ purchases: history, walletBalance: wallet.balance }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Sign in to view bill purchases.' }, { status: 401 })
+    }
+    console.error('Bill purchase history could not be loaded.', error)
+    return NextResponse.json({ error: 'Bill purchase history could not be loaded.' }, { status: 500 })
+  }
+}
+
+export async function POST(request: Request) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ error: 'Cross-origin requests are not allowed.' }, { status: 403 })
+  const parsed = requestSchema.safeParse(await request.json().catch(() => null))
+  if (!parsed.success) return NextResponse.json({ error: 'Enter valid details for the selected bill service and payment method.' }, { status: 400 })
+  const idempotencyKey = request.headers.get('x-idempotency-key') || ''
+  if (!UUID_PATTERN.test(idempotencyKey)) {
+    return NextResponse.json({ error: 'A valid X-Idempotency-Key UUID is required.' }, { status: 400 })
+  }
+
+  try {
+    const actor = await getWalletContext()
+    if (!['TEACHER', 'SCHOOL_ADMIN', 'PARENT'].includes(actor.role)) {
+      return NextResponse.json({ error: 'Your role is not permitted to buy bills.' }, { status: 403 })
+    }
+    if (parsed.data.paymentMethod === 'PAYSTACK' && !actor.email) {
+      return NextResponse.json({ error: 'Add a verified email address before paying with Paystack.' }, { status: 400 })
+    }
+    const limit = rateLimit(`role-bills:${actor.userId}`, 8, 60)
+    if (!limit.allowed) {
+      return NextResponse.json({ error: 'Purchase limit reached. Try again shortly.' }, {
+        status: 429,
+        headers: { 'Retry-After': String(limit.retryAfter) },
+      })
+    }
+
+    assertVtuEncryptionKeyConfigured()
+    const resolved = await resolveBill(parsed.data.bill, idempotencyKey)
+    const purchaseId = randomUUID()
+    const paymentReference = parsed.data.paymentMethod === 'PAYSTACK' ? `bill-${idempotencyKey}` : null
+    const roleSegment = actor.role === 'SCHOOL_ADMIN' ? 'admin' : actor.role.toLowerCase()
+    const baseUrl = process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin
+    const callbackUrl = `${baseUrl.replace(/\/$/, '')}/dashboard/${roleSegment}/bills`
+    const encryptedProviderPayload = parsed.data.paymentMethod === 'PAYSTACK'
+      ? encryptVtuPayload(resolved.providerBody)
+      : null
+    const [created] = await db.insert(platformBillPurchase).values({
+      id: purchaseId,
+      idempotencyKey,
+      createdBy: actor.userId,
+      schoolId: actor.schoolId,
+      service: parsed.data.bill.service,
+      status: parsed.data.paymentMethod === 'PAYSTACK' ? 'INITIALIZING_PAYMENT' : 'PROCESSING',
+      paymentMethod: parsed.data.paymentMethod,
+      paymentReference,
+      encryptedProviderPayload,
+      amount: resolved.amount.toFixed(2),
+      recipientMasked: resolved.recipientMasked,
+      description: resolved.description,
+    }).onConflictDoNothing().returning({ id: platformBillPurchase.id })
+
+    if (!created) {
+      const [existing] = await db.select({ status: platformBillPurchase.status })
+        .from(platformBillPurchase).where(eq(platformBillPurchase.idempotencyKey, idempotencyKey)).limit(1)
+      return NextResponse.json({
+        error: existing?.status === 'INITIALIZING_PAYMENT' || existing?.status === 'PROCESSING'
+          ? 'This purchase is still processing.'
+          : 'This purchase reference has already been used. Check purchase history before retrying.',
+        status: existing?.status || 'UNKNOWN',
+      }, { status: 409 })
+    }
+
+    if (parsed.data.paymentMethod === 'PAYSTACK') {
+      return initializePaystack(actor.email, purchaseId, paymentReference!, resolved.amount, callbackUrl)
+    }
+    if (!parsed.data.pin) {
+      await markPurchase(purchaseId, 'FAILED')
+      return NextResponse.json({ error: 'Enter your six-digit wallet PIN.' }, { status: 400 })
+    }
+    return await payFromWallet({
+      actor,
+      purchaseId,
+      reference: idempotencyKey,
+      amount: resolved.amount,
+      pin: parsed.data.pin,
+      providerPath: resolved.providerPath,
+      providerBody: resolved.providerBody,
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Unauthorized') {
+      return NextResponse.json({ error: 'Sign in before buying bills.' }, { status: 401 })
+    }
+    if (isMissingPurchaseTable(error)) {
+      return NextResponse.json({
+        error: 'Utility purchases are not initialized in the database. Apply the platform bill purchases migration and retry.',
+      }, { status: 503 })
+    }
+    if (error instanceof Error && error.message.includes('not configured')) {
+      return NextResponse.json({ error: error.message }, { status: 503 })
+    }
+    if (error instanceof Error && error.message.startsWith('Choose a valid')) {
+      return NextResponse.json({ error: error.message }, { status: 400 })
+    }
+    if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
+      return NextResponse.json({ error: error.message }, { status: 502 })
+    }
+    console.error('Role bill purchase could not be completed.', error)
+    return NextResponse.json({ error: 'The selected bill could not be processed.' }, { status: 502 })
+  }
+}
+
+function isMissingPurchaseTable(error: unknown) {
+  if (!error || typeof error !== 'object') return false
+  const value = error as { code?: unknown; message?: unknown }
+  return value.code === '42P01'
+    || (typeof value.message === 'string' && /relation ["']?platform_bill_purchase["']? does not exist/i.test(value.message))
+}
+
+async function initializePaystack(email: string, purchaseId: string, reference: string, amount: number, callbackUrl: string) {
+  const secret = process.env.PAYSTACK_SECRET_KEY
+  if (!secret) {
+    await markPurchase(purchaseId, 'FAILED')
+    return NextResponse.json({ error: 'Paystack is not configured.' }, { status: 503 })
+  }
+  try {
+    const response = await fetch(paystackApiUrl('/transaction/initialize'), {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${secret}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        amount: Math.round(amount * 100),
+        currency: 'NGN',
+        reference,
+        callback_url: callbackUrl,
+        metadata: { purchaseId },
+      }),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(15_000),
+    })
+    const result: unknown = await response.json().catch(() => null)
+    if (!response.ok || !isRecord(result) || result.status !== true || !isRecord(result.data) || typeof result.data.authorization_url !== 'string') {
+      await markPurchase(purchaseId, 'FAILED')
+      return NextResponse.json({ error: 'Paystack could not start the payment. No bill was purchased.' }, { status: 502 })
+    }
+    await db.update(platformBillPurchase).set({
+      status: 'PENDING_PAYMENT',
+      updatedAt: new Date(),
+    }).where(and(eq(platformBillPurchase.id, purchaseId), eq(platformBillPurchase.status, 'INITIALIZING_PAYMENT')))
+    return NextResponse.json({
+      success: true,
+      purchaseId,
+      status: 'PENDING_PAYMENT',
+      authorizationUrl: result.data.authorization_url,
+      amount,
+      reference,
+    }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    console.error('Paystack initialization outcome is uncertain.', { purchaseId, error })
+    await markPurchase(purchaseId, 'UNKNOWN')
+    return NextResponse.json({
+      error: 'Payment initialization could not be confirmed. Check purchase history before trying again.',
+      purchaseId,
+      status: 'UNKNOWN',
+    }, { status: 502 })
+  }
+}
+
+async function payFromWallet(input: {
+  actor: Awaited<ReturnType<typeof getWalletContext>>
+  purchaseId: string
+  reference: string
+  amount: number
+  pin: string
+  providerPath: string
+  providerBody: Record<string, string | number>
+}) {
+  const wallet = await getOrCreateWallet(input.actor)
+  if (wallet.schoolId !== input.actor.schoolId) {
+    await markPurchase(input.purchaseId, 'FAILED')
+    return NextResponse.json({ error: 'Wallet does not belong to the active school.' }, { status: 403 })
+  }
+
+  let securityMissing = false
+  let manuallyLocked = false
+  let temporarilyLocked = false
+  let incorrectPin = false
+  let insufficientFunds = false
+  const transactionId = randomUUID()
+  await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT user_id FROM public.wallet_security WHERE user_id = ${input.actor.userId} FOR UPDATE`)
+    const [security] = await tx.select().from(walletSecurity)
+      .where(eq(walletSecurity.userId, input.actor.userId)).limit(1)
+    if (!security?.pinHash) {
+      securityMissing = true
+      return
+    }
+    const now = new Date()
+    if (security.isWalletLocked) {
+      manuallyLocked = true
+      return
+    }
+    if (security.pinLockedUntil && security.pinLockedUntil > now) {
+      temporarilyLocked = true
+      return
+    }
+    const validPin = await bcrypt.compare(input.pin, security.pinHash)
+    if (!validPin) {
+      incorrectPin = true
+      const attempts = security.pinAttempts + 1
+      temporarilyLocked = attempts >= 3
+      await tx.update(walletSecurity).set({
+        pinAttempts: temporarilyLocked ? 0 : attempts,
+        pinLockedUntil: temporarilyLocked ? new Date(now.getTime() + 15 * 60 * 1000) : null,
+        updatedAt: now,
+      }).where(eq(walletSecurity.userId, input.actor.userId))
+      return
+    }
+    await tx.update(walletSecurity).set({ pinAttempts: 0, pinLockedUntil: null, updatedAt: now })
+      .where(eq(walletSecurity.userId, input.actor.userId))
+
+    await tx.execute(sql`
+      SELECT id FROM public.wallet_account
+      WHERE id = ${wallet.id} AND school_id = ${input.actor.schoolId}
+      FOR UPDATE
+    `)
+    const [currentWallet] = await tx.select().from(walletAccount)
+      .where(and(eq(walletAccount.id, wallet.id), eq(walletAccount.schoolId, input.actor.schoolId!)))
+      .limit(1)
+    if (!currentWallet) throw new Error('WALLET_NOT_FOUND')
+    if (Number(currentWallet.balance) < input.amount) {
+      insufficientFunds = true
+      return
+    }
+    await tx.update(walletAccount).set({
+      balance: sql`${walletAccount.balance} - ${input.amount.toFixed(2)}`,
+      updatedAt: now,
+    }).where(eq(walletAccount.id, wallet.id))
+    await tx.insert(walletTransaction).values({
+      id: transactionId,
+      reference: input.reference,
+      walletId: wallet.id,
+      schoolId: input.actor.schoolId!,
+      userId: input.actor.userId,
+      type: 'BILL_PAYMENT',
+      status: 'PENDING',
+      amount: (-input.amount).toFixed(2),
+      metadata: { purchaseId: input.purchaseId, currency: 'NGN' },
+    })
+  })
+
+  if (securityMissing || manuallyLocked || temporarilyLocked || incorrectPin || insufficientFunds) {
+    await markPurchase(input.purchaseId, 'FAILED')
+    if (securityMissing) return NextResponse.json({ error: 'Set a six-digit wallet PIN before paying bills.' }, { status: 403 })
+    if (manuallyLocked) return NextResponse.json({ error: 'Wallet is locked. Use the secure wallet unlock flow.' }, { status: 403 })
+    if (temporarilyLocked) {
+      if (incorrectPin) {
+        try {
+          await notifyWalletPinLockout(input.actor)
+        } catch (error) {
+          console.error('Wallet PIN lockout notification could not be completed.', error)
+        }
+      }
+      return NextResponse.json({ error: 'Wallet PIN is temporarily locked. Try again later.' }, { status: 429 })
+    }
+    if (incorrectPin) return NextResponse.json({ error: 'Incorrect wallet PIN.' }, { status: 401 })
+    return NextResponse.json({ error: 'Insufficient funds in your wallet.' }, { status: 400 })
+  }
+
+  try {
+    const result = await directCouponRequest(input.providerPath, { method: 'POST', body: input.providerBody })
+    const providerReference = getProviderReference(result)
+    const providerData = getProviderData(result)
+    await db.transaction(async (tx) => {
+      await tx.update(platformBillPurchase).set({
+        status: 'SUCCESS',
+        providerReference,
+        encryptedProviderResult: encryptVtuResult(providerData),
+        updatedAt: new Date(),
+      }).where(and(eq(platformBillPurchase.id, input.purchaseId), eq(platformBillPurchase.status, 'PROCESSING')))
+      await tx.update(walletTransaction).set({ status: 'SUCCESS', updatedAt: new Date() })
+        .where(eq(walletTransaction.id, transactionId))
+    })
+    return NextResponse.json({
+      success: true,
+      purchaseId: input.purchaseId,
+      status: 'SUCCESS',
+      amount: input.amount,
+      providerReference,
+      data: providerData,
+    }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    if (error instanceof DirectCouponError && error.outcome === 'REJECTED') {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM public.wallet_account WHERE id = ${wallet.id} FOR UPDATE`)
+        await tx.update(walletAccount).set({
+          balance: sql`${walletAccount.balance} + ${input.amount.toFixed(2)}`,
+          updatedAt: new Date(),
+        }).where(eq(walletAccount.id, wallet.id))
+        await tx.update(walletTransaction).set({ status: 'FAILED', updatedAt: new Date() })
+          .where(eq(walletTransaction.id, transactionId))
+        await tx.update(platformBillPurchase).set({
+          status: 'FAILED',
+          updatedAt: new Date(),
+        }).where(eq(platformBillPurchase.id, input.purchaseId))
+      })
+      return NextResponse.json({ error: 'The provider declined the purchase; wallet funds were restored.' }, { status: 502 })
+    }
+    await db.update(platformBillPurchase).set({ status: 'UNKNOWN', updatedAt: new Date() })
+      .where(eq(platformBillPurchase.id, input.purchaseId))
+    console.error('Wallet bill provider outcome is uncertain; funds remain reserved.', { purchaseId: input.purchaseId })
+    return NextResponse.json({
+      error: 'The provider outcome is being confirmed. Funds remain reserved; check purchase history before retrying.',
+      purchaseId: input.purchaseId,
+      status: 'UNKNOWN',
+    }, { status: 202 })
+  }
+}
+
+async function markPurchase(id: string, status: string) {
+  await db.update(platformBillPurchase).set({ status, encryptedProviderPayload: null, updatedAt: new Date() })
+    .where(eq(platformBillPurchase.id, id))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

@@ -84,7 +84,7 @@ export default function TeacherPayrollPage() {
                 month: currentMonth,
                 grossSalary: grossSalary,
                 deductions: deductions.filter(d => !d.reversed).map(d => ({
-                  type: d.deduction_type,
+                  type: String((d as any).deduction_type ?? ''),
                   amount: Number(d.amount),
                   reason: d.reason || undefined,
                 })),

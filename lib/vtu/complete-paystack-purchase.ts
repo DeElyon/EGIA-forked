@@ -1,0 +1,126 @@
+import 'server-only'
+import { and, eq } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { platformBillPurchase } from '@/lib/db/schema'
+import { decryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
+import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
+import { paystackApiUrl } from '@/lib/payments/paystack-url'
+
+export async function completePaystackBillPurchase(reference: string, ownerId?: string) {
+  const [purchase] = await db.select().from(platformBillPurchase)
+    .where(ownerId
+      ? and(eq(platformBillPurchase.paymentReference, reference), eq(platformBillPurchase.createdBy, ownerId))
+      : eq(platformBillPurchase.paymentReference, reference))
+    .limit(1)
+
+  if (!purchase) return { status: 'NOT_FOUND' as const }
+  if (purchase.status === 'SUCCESS') return { status: 'SUCCESS' as const, purchaseId: purchase.id }
+  if (purchase.status !== 'PENDING_PAYMENT' || !purchase.encryptedProviderPayload) {
+    return { status: purchase.status as string, purchaseId: purchase.id }
+  }
+
+  const secret = process.env.PAYSTACK_SECRET_KEY
+  if (!secret) throw new Error('Paystack is not configured.')
+  const verification = await fetch(paystackApiUrl(`/transaction/verify/${encodeURIComponent(reference)}`), {
+    headers: { Authorization: `Bearer ${secret}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(15_000),
+  })
+  const payload: unknown = await verification.json().catch(() => null)
+  if (!verification.ok || !isRecord(payload) || payload.status !== true || !isRecord(payload.data)) {
+    throw new Error('Paystack payment could not be verified.')
+  }
+
+  const payment = payload.data
+  if (payment.reference !== reference) throw new Error('Paystack returned a mismatched payment reference.')
+  if (payment.status !== 'success') {
+    if (payment.status === 'failed' || payment.status === 'abandoned') {
+      await db.update(platformBillPurchase).set({
+        status: 'FAILED',
+        encryptedProviderPayload: null,
+        updatedAt: new Date(),
+      }).where(and(
+        eq(platformBillPurchase.id, purchase.id),
+        eq(platformBillPurchase.status, 'PENDING_PAYMENT'),
+      ))
+      return { status: 'FAILED' as const, purchaseId: purchase.id }
+    }
+    return { status: 'PENDING_PAYMENT' as const, purchaseId: purchase.id }
+  }
+
+  const amountKobo = Math.round(Number(purchase.amount) * 100)
+  if (payment.currency !== 'NGN' || payment.amount !== amountKobo) {
+    await db.update(platformBillPurchase).set({
+      status: 'PAYMENT_MISMATCH',
+      encryptedProviderPayload: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(platformBillPurchase.id, purchase.id),
+      eq(platformBillPurchase.status, 'PENDING_PAYMENT'),
+    ))
+    return { status: 'PAYMENT_MISMATCH' as const, purchaseId: purchase.id }
+  }
+
+  const providerPayload = decryptVtuPayload(purchase.encryptedProviderPayload)
+  const [claimed] = await db.update(platformBillPurchase).set({
+    status: 'FULFILLING',
+    updatedAt: new Date(),
+  }).where(and(
+    eq(platformBillPurchase.id, purchase.id),
+    eq(platformBillPurchase.status, 'PENDING_PAYMENT'),
+  )).returning({ id: platformBillPurchase.id })
+
+  if (!claimed) {
+    const [current] = await db.select({ status: platformBillPurchase.status })
+      .from(platformBillPurchase).where(eq(platformBillPurchase.id, purchase.id)).limit(1)
+    return { status: current?.status || 'UNKNOWN', purchaseId: purchase.id }
+  }
+
+  try {
+    const result = await directCouponRequest(providerPathForService(purchase.service), {
+      method: 'POST',
+      body: providerPayload,
+    })
+    const providerReference = getProviderReference(result)
+    const providerData = getProviderData(result)
+    await db.update(platformBillPurchase).set({
+      status: 'SUCCESS',
+      providerReference,
+      encryptedProviderResult: encryptVtuResult(providerData),
+      encryptedProviderPayload: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(platformBillPurchase.id, purchase.id),
+      eq(platformBillPurchase.status, 'FULFILLING'),
+    ))
+    return { status: 'SUCCESS' as const, purchaseId: purchase.id, data: providerData }
+  } catch (error) {
+    const status = error instanceof DirectCouponError && error.outcome === 'REJECTED' ? 'FAILED' : 'UNKNOWN'
+    await db.update(platformBillPurchase).set({
+      status,
+      encryptedProviderPayload: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(platformBillPurchase.id, purchase.id),
+      eq(platformBillPurchase.status, 'FULFILLING'),
+    ))
+    console.error('Paystack-funded bill fulfillment did not complete.', { purchaseId: purchase.id, status })
+    return { status, purchaseId: purchase.id }
+  }
+}
+
+function providerPathForService(service: string) {
+  switch (service) {
+    case 'AIRTIME': return '/api/airtime'
+    case 'DATA': return '/api/loadCoupon'
+    case 'ELECTRICITY': return '/api/electricity'
+    case 'CABLE': return '/api/cable'
+    case 'TALKMORE': return '/api/talkmore'
+    case 'EXAM_PIN': return '/api/exam_pin'
+    default: throw new Error('Stored bill service is invalid.')
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}

@@ -9,23 +9,18 @@ import { getStudentWalletStatsAction, claimStudentGiftAction } from '@/app/actio
 import { createClient } from '@/lib/supabase/client'
 import { Wallet, Gift, Trophy, Clock, RefreshCw, DollarSign, ShieldCheck } from 'lucide-react'
 import { toast } from 'sonner'
+import { WalletPanel } from '@/components/wallet/WalletPanel'
 
 export default function StudentWalletPage() {
   const [loading, setLoading] = useState(true)
   const [claimingId, setClaimingId] = useState<string | null>(null)
-  const [walletStats, setWalletStats] = useState<{
-    student: any
-    activeGifts: any[]
-    allGifts: any[]
-    redeemedCashTotal: number
-    appliedFeeCreditTotal: number
-  } | null>(null)
+  const [walletStats, setWalletStats] = useState<Awaited<ReturnType<typeof getStudentWalletStatsAction>> | null>(null)
 
   const fetchWallet = async () => {
     try {
       const res = await getStudentWalletStatsAction()
       setWalletStats(res)
-    } catch (err: any) {
+    } catch (err) {
       console.warn('Wallet load error:', err)
     } finally {
       setLoading(false)
@@ -61,15 +56,15 @@ export default function StudentWalletPage() {
         )
         fetchWallet()
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Claim failed')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Claim failed')
     } finally {
       setClaimingId(null)
     }
   }
 
   // Calculate remaining hours before 2-day expiration
-  const getRemainingTime = (expiresAtStr: string) => {
+  const getRemainingTime = (expiresAtStr: string | Date) => {
     const expiresAt = new Date(expiresAtStr).getTime()
     const now = new Date().getTime()
     const diffMs = expiresAt - now
@@ -82,6 +77,7 @@ export default function StudentWalletPage() {
   return (
     <DashboardLayout role="student">
       <div className="p-6 sm:p-10 max-w-6xl mx-auto space-y-8">
+        <WalletPanel />
         {/* STUDENT COLOR PALETTE: ORANGE & AMBER GRADIENT HEADER */}
         <div className="p-8 rounded-[2.5rem] bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 text-white shadow-2xl shadow-orange-500/20 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>

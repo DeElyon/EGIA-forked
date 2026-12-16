@@ -349,7 +349,7 @@ export async function getAllTeachersWithWallets() {
   const { user: currentUser, schoolId } = await getTeacherRequestAdminScope()
   const list = await db.select().from(teacher)
     .where(currentUser.role === 'SUPER_ADMIN' ? undefined : eq(teacher.schoolId, schoolId!))
-  const result: Array<any> = []
+  const result: Array<typeof teacher.$inferSelect & { wallet: typeof teacherWallet.$inferSelect | undefined }> = []
   for (const t of list) {
     let wallet = await db.query.teacherWallet.findFirst({
       where: eq(teacherWallet.teacherId, t.id)

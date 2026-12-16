@@ -104,14 +104,14 @@ export function FloatingSupportWidget() {
   }
 
   return (
-    <div className="fixed bottom-24 right-4 sm:right-6 z-[999] font-sans">
+    <div className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-4 z-[999] font-sans sm:right-6 lg:bottom-8">
       {isOpen && (
         <div
           id="support-widget-panel"
           role="dialog"
           aria-label="EL LEARNERS Support Panel"
           aria-modal="true"
-          className="mb-3 max-h-[calc(100dvh-8rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl text-white animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4"
+          className="mb-3 max-h-[calc(100dvh-12rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl text-white animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4 lg:max-h-[calc(100dvh-8rem)]"
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">

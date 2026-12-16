@@ -29,11 +29,12 @@ export function AttendanceOverrideModal({
 
   useEffect(() => {
     if (record) {
-      setNewStatus(record.status || 'PRESENT')
-      setClockIn(record.clock_in_at ? new Date(record.clock_in_at).toISOString().slice(0, 16) : '')
-      setClockOut(record.clock_out_at ? new Date(record.clock_out_at).toISOString().slice(0, 16) : '')
-      setReason(record.override_reason || '')
-      setNotes(record.notes || '')
+      const rr = record as any;
+      setNewStatus(rr.status || 'PRESENT')
+      setClockIn(rr.clock_in_at ? new Date(rr.clock_in_at).toISOString().slice(0, 16) : '')
+      setClockOut(rr.clock_out_at ? new Date(rr.clock_out_at).toISOString().slice(0, 16) : '')
+      setReason(rr.override_reason || '')
+      setNotes(rr.notes || '')
     }
   }, [record])
 
@@ -75,7 +76,7 @@ export function AttendanceOverrideModal({
     }
   }
 
-  const teacherName = record.teacher ? `${record.teacher.firstname} ${record.teacher.lastname}` : 'Teacher'
+  const teacherName = (record as any).teacher ? `${(record as any).teacher.firstname} ${(record as any).teacher.lastname}` : 'Teacher'
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">

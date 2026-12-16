@@ -1,8 +1,8 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { school, user, userRole, student, teacher, parent, assessment, notification, schoolRegistrationApplication, schoolAdminRoles, auditLog } from '@/lib/db/schema'
-import { eq, sql, desc, inArray } from 'drizzle-orm'
+import { school, user, userRole, student, teacher, parent, assessment, notification, schoolRegistrationApplication, schoolAdminRoles, auditLog, schoolDeletionRequest } from '@/lib/db/schema'
+import { eq, sql, desc, inArray, and } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { randomUUID } from 'crypto'
@@ -11,6 +11,9 @@ import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 import { generateTemporaryPassword } from '@/lib/onboarding-credentials'
 import { sendSchoolApprovalEmailOnce } from '@/lib/school-approval-email'
 import { handleCBTDecision } from '@/app/actions/admin-cbt'
+import { verifyPaystackPayment as serviceVerifyPaystackPayment } from '@/lib/payments/service'
+import { getSupabaseSecretKey, getSupabaseUrl } from '@/utils/supabase/config'
+import { invalidateCacheKey } from '@/lib/cache'
 
 async function checkSuperAdminPermission() {
   const session = await auth.getSession()
@@ -25,6 +28,155 @@ async function checkSuperAdminPermission() {
   }
 
   return session.user
+}
+
+export async function requestSchoolAccountDeletionAction(confirmationName: string, reason: string) {
+  const session = await auth.getSession()
+  if (!session?.user) throw new Error('Sign in to request school account deletion.')
+  const role = session.user.role.toUpperCase()
+  if (!['ADMIN', 'SCHOOL_ADMIN'].includes(role)) throw new Error('Only a school administrator can request school account deletion.')
+  const userRecord = await db.query.user.findFirst({ where: eq(user.id, session.user.id) })
+  const schoolId = userRecord?.schoolId || session.user.schoolId
+  if (!schoolId) throw new Error('Your school assignment could not be verified.')
+  if (role === 'SCHOOL_ADMIN') {
+    const adminRole = await db.query.schoolAdminRoles.findFirst({
+      where: and(eq(schoolAdminRoles.userId, session.user.id), eq(schoolAdminRoles.schoolId, schoolId), eq(schoolAdminRoles.isActive, true)),
+    })
+    if (!adminRole || adminRole.level !== 'PRIMARY_ADMIN') throw new Error('Only the Primary Administrator can request account deletion.')
+  }
+  const schoolRecord = await db.query.school.findFirst({ where: eq(school.id, schoolId) })
+  if (!schoolRecord) throw new Error('School account not found.')
+  if (confirmationName.trim() !== schoolRecord.name) throw new Error('Type the full school name exactly to confirm.')
+  const cleanReason = reason.trim()
+  if (cleanReason.length < 10 || cleanReason.length > 2000) throw new Error('Explain the reason in 10 to 2,000 characters.')
+  const existing = await db.query.schoolDeletionRequest.findFirst({
+    where: and(eq(schoolDeletionRequest.schoolId, schoolId), inArray(schoolDeletionRequest.status, ['PENDING', 'PROCESSING', 'FAILED'])),
+  })
+  if (existing) throw new Error('A school deletion request is already awaiting Super Admin review.')
+  const request = {
+    id: randomUUID(), schoolId, schoolName: schoolRecord.name, requestedBy: session.user.id,
+    requesterEmail: session.user.email || schoolRecord.adminEmail, reason: cleanReason,
+    previousPaymentStatus: schoolRecord.paymentStatus,
+    status: 'PENDING', createdAt: new Date(), updatedAt: new Date(),
+  }
+  await db.transaction(async (tx) => {
+    await tx.insert(schoolDeletionRequest).values(request)
+    await tx.update(school).set({ paymentStatus: 'DELETION_PENDING', updatedAt: new Date() }).where(eq(school.id, schoolId))
+  })
+  invalidateCacheKey('super-admin:overview-stats')
+  revalidatePath('/dashboard/admin/settings/general')
+  revalidatePath('/dashboard/super-admin/schools')
+  return { success: true, requestId: request.id }
+}
+
+export async function getMySchoolDeletionRequestAction() {
+  const session = await auth.getSession()
+  if (!session?.user || !['ADMIN', 'SCHOOL_ADMIN'].includes(session.user.role.toUpperCase())) return null
+  const record = await db.query.user.findFirst({ where: eq(user.id, session.user.id), columns: { schoolId: true } })
+  if (!record?.schoolId) return null
+  if (session.user.role.toUpperCase() === 'SCHOOL_ADMIN') {
+    const role = await db.query.schoolAdminRoles.findFirst({
+      where: and(eq(schoolAdminRoles.userId, session.user.id), eq(schoolAdminRoles.schoolId, record.schoolId), eq(schoolAdminRoles.isActive, true)),
+      columns: { level: true },
+    })
+    if (role?.level !== 'PRIMARY_ADMIN') return { id: '', schoolName: '', status: 'NOT_ALLOWED', reason: '', failureReason: null }
+  }
+  return db.query.schoolDeletionRequest.findFirst({
+    where: and(eq(schoolDeletionRequest.schoolId, record.schoolId), inArray(schoolDeletionRequest.status, ['PENDING', 'PROCESSING', 'FAILED'])),
+    columns: { id: true, schoolName: true, status: true, reason: true, createdAt: true, failureReason: true },
+  })
+}
+
+export async function getSchoolDeletionRequestsAction() {
+  await checkSuperAdminPermission()
+  return db.query.schoolDeletionRequest.findMany({
+    where: inArray(schoolDeletionRequest.status, ['PENDING', 'PROCESSING', 'FAILED']),
+    orderBy: [desc(schoolDeletionRequest.createdAt)], limit: 100,
+  })
+}
+
+export async function rejectSchoolDeletionRequestAction(requestId: string) {
+  const actor = await checkSuperAdminPermission()
+  const request = await db.query.schoolDeletionRequest.findFirst({ where: eq(schoolDeletionRequest.id, requestId) })
+  if (!request || !request.schoolId || !['PENDING', 'FAILED'].includes(request.status)) throw new Error('This school deletion request is unavailable.')
+  await db.transaction(async (tx) => {
+    const [updated] = await tx.update(schoolDeletionRequest)
+      .set({ status: 'REJECTED', updatedAt: new Date() })
+      .where(and(eq(schoolDeletionRequest.id, requestId), inArray(schoolDeletionRequest.status, ['PENDING', 'FAILED'])))
+      .returning({ id: schoolDeletionRequest.id })
+    if (!updated) throw new Error('Another administrator has already processed this request.')
+    await tx.update(school).set({ paymentStatus: request.previousPaymentStatus, updatedAt: new Date() }).where(eq(school.id, request.schoolId!))
+    await tx.insert(auditLog).values({
+      id: randomUUID(), userId: actor.id, action: 'SCHOOL_DELETION_REQUEST_REJECTED', resource: 'school',
+      resourceId: request.schoolId, details: { schoolName: request.schoolName, reason: request.reason }, createdAt: new Date(),
+    })
+  })
+  invalidateCacheKey('super-admin:overview-stats')
+  revalidatePath('/dashboard/super-admin/schools')
+  return { success: true }
+}
+
+export async function processSchoolDeletionRequestAction(requestId: string, confirmationName: string) {
+  const actor = await checkSuperAdminPermission()
+  const request = await db.query.schoolDeletionRequest.findFirst({ where: eq(schoolDeletionRequest.id, requestId) })
+  if (!request || !request.schoolId || !['PENDING', 'FAILED'].includes(request.status)) throw new Error('This school deletion request is unavailable.')
+  if (confirmationName.trim() !== request.schoolName) throw new Error('Type the school name exactly to confirm deletion.')
+  const claim = await db.update(schoolDeletionRequest).set({ status: 'PROCESSING', failureReason: null, updatedAt: new Date() })
+    .where(and(eq(schoolDeletionRequest.id, requestId), inArray(schoolDeletionRequest.status, ['PENDING', 'FAILED'])))
+    .returning({ id: schoolDeletionRequest.id })
+  if (!claim.length) throw new Error('Another administrator is already processing this request.')
+  const serviceKey = getSupabaseSecretKey()
+  if (!serviceKey) {
+    await db.update(schoolDeletionRequest).set({ status: 'FAILED', failureReason: 'Supabase Auth service key is unavailable.', updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
+    throw new Error('School deletion is paused because Supabase Auth administration is unavailable.')
+  }
+  try {
+  const [students, teachers, parents, admins, schoolUsers, superAdminRoles] = await Promise.all([
+    db.query.student.findMany({ where: eq(student.schoolId, request.schoolId), columns: { userId: true } }),
+    db.query.teacher.findMany({ where: eq(teacher.schoolId, request.schoolId), columns: { userId: true } }),
+    db.query.parent.findMany({ where: eq(parent.schoolId, request.schoolId), columns: { userId: true } }),
+    db.query.schoolAdminRoles.findMany({ where: eq(schoolAdminRoles.schoolId, request.schoolId), columns: { userId: true } }),
+    db.query.user.findMany({ where: eq(user.schoolId, request.schoolId), columns: { id: true } }),
+    db.query.userRole.findMany({ where: eq(userRole.role, 'SUPER_ADMIN'), columns: { userId: true } }),
+  ])
+  const protectedSuperAdmins = new Set(superAdminRoles.map((item) => item.userId))
+  const linkedUserIds = [...new Set([
+    ...schoolUsers.map((item) => item.id), ...students.map((item) => item.userId),
+    ...teachers.map((item) => item.userId), ...parents.map((item) => item.userId), ...admins.map((item) => item.userId),
+  ].filter((id): id is string => typeof id === 'string'))]
+  const protectedSchoolAdmins = linkedUserIds.filter((id) => protectedSuperAdmins.has(id))
+  const userIds = linkedUserIds.filter((id) => !protectedSuperAdmins.has(id))
+  const { createClient } = await import('@supabase/supabase-js')
+  const supabaseAdmin = createClient(getSupabaseUrl(), serviceKey, { auth: { autoRefreshToken: false, persistSession: false } })
+    for (const userId of userIds) {
+      const lookup = await supabaseAdmin.auth.admin.getUserById(userId)
+      if (lookup.error && lookup.error.status !== 404 && lookup.error.code !== 'user_not_found') throw lookup.error
+      if (lookup.data.user) {
+        const deleted = await supabaseAdmin.auth.admin.deleteUser(userId)
+        if (deleted.error) throw deleted.error
+      }
+    }
+    await db.transaction(async (tx) => {
+      if (protectedSchoolAdmins.length) {
+        await tx.update(user).set({ schoolId: null, updatedAt: new Date() }).where(inArray(user.id, protectedSchoolAdmins))
+      }
+      await tx.delete(school).where(eq(school.id, request.schoolId!))
+      await tx.insert(auditLog).values({
+        id: randomUUID(), userId: actor.id, action: 'SCHOOL_ACCOUNT_DELETED', resource: 'school',
+        resourceId: request.schoolId, details: { schoolName: request.schoolName, reason: request.reason, affectedUsers: userIds.length },
+        createdAt: new Date(),
+      })
+      await tx.update(schoolDeletionRequest).set({ status: 'COMPLETED', schoolId: null, updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
+    })
+    invalidateCacheKey('super-admin:overview-stats')
+    revalidatePath('/dashboard/super-admin/schools')
+    revalidatePath('/dashboard/admin/settings/general')
+    return { success: true, deletedUsers: userIds.length }
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 500) : 'Deletion failed.'
+    await db.update(schoolDeletionRequest).set({ status: 'FAILED', failureReason: message, updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
+    throw new Error(`School deletion did not finish. Retry from Super Admin: ${message}`, { cause: error })
+  }
 }
 
 export async function getSuperAdminOverviewStats() {
@@ -191,9 +343,35 @@ export async function toggleSchoolParentRegistrationAction(schoolId: string, all
   }
 }
 
-export async function updateSchoolPaymentStatusAction(schoolId: string, status: 'PAID' | 'PENDING') {
+export async function updateSchoolPaymentStatusAction(schoolId: string, status: 'PAID' | 'PENDING', paymentReference?: string) {
   try {
     await checkSuperAdminPermission()
+
+    const schoolRecord = await db.query.school.findFirst({ where: eq(school.id, schoolId) })
+    if (!schoolRecord) throw new Error('School not found.')
+
+    // If marking PAID, require a verified Paystack payment reference — prevents bypass.
+    if (status === 'PAID') {
+      if (!paymentReference || typeof paymentReference !== 'string' || paymentReference.length > 100) {
+        throw new Error('A verified Paystack payment reference is required to mark a school as PAID.')
+      }
+
+      // Verify the payment reference exists and is successful in the database.
+      const existingSchoolByRef = await db.query.school.findFirst({ where: eq(school.paymentReference, paymentReference) })
+      if (!existingSchoolByRef || existingSchoolByRef.id !== schoolId) {
+        throw new Error('The payment reference does not match this school.')
+      }
+
+      if (schoolRecord.paymentStatus === 'PAID') {
+        return { success: true } // Already paid — idempotent
+      }
+
+      // Confirm with Paystack server-side before marking PAID.
+      const verification = await serviceVerifyPaystackPayment({ reference: paymentReference, expectedAmount: 30161.25 })
+      if (!verification.success || verification.status !== 'success') {
+        throw new Error('Paystack verification failed. Payment cannot be marked PAID without a successful provider confirmation.')
+      }
+    }
 
     await db.update(school)
       .set({ paymentStatus: status, updatedAt: new Date() })

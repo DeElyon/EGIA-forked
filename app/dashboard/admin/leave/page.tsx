@@ -101,31 +101,32 @@ export default function AdminLeavePage() {
                 </tr>
               ) : (
                 requests.map((r) => {
-                  const teacherName = r.teacher ? `${r.teacher.firstname} ${r.teacher.lastname}` : 'Teacher'
+                  const rr = r as any;
+                  const teacherName = rr.teacher ? `${rr.teacher.firstname} ${rr.teacher.lastname}` : 'Teacher'
                   return (
-                    <tr key={r.id} className="hover:bg-slate-800/40 transition">
+                    <tr key={rr.id} className="hover:bg-slate-800/40 transition">
                       <td className="py-4 px-6 font-bold text-white">
                         <div>
                           <p className="text-white font-bold">{teacherName}</p>
-                          <p className="text-[10px] text-slate-400">{r.teacher?.staffcode || 'Staff'}</p>
+                          <p className="text-[10px] text-slate-400">{rr.teacher?.staffcode || 'Staff'}</p>
                         </div>
                       </td>
                       <td className="py-4 px-4">
-                        <p className="text-teal-400 font-bold">{r.leave_type?.name || 'Leave'}</p>
-                        <p className="text-[10px] text-slate-400">{r.is_paid ? 'Paid' : 'Unpaid'}</p>
+                        <p className="text-teal-400 font-bold">{rr.leave_type?.name || 'Leave'}</p>
+                        <p className="text-[10px] text-slate-400">{rr.is_paid ? 'Paid' : 'Unpaid'}</p>
                       </td>
                       <td className="py-4 px-4 text-slate-300 font-bold">
-                        <p>{r.start_date} to {r.end_date}</p>
-                        <p className="text-[10px] text-slate-400">{r.total_days} Work Days</p>
+                        <p>{rr.start_date} to {rr.end_date}</p>
+                        <p className="text-[10px] text-slate-400">{rr.total_days} Work Days</p>
                       </td>
                       <td className="py-4 px-4 text-slate-300 font-sans max-w-xs truncate">
-                        {r.reason}
+                        {rr.reason}
                       </td>
-                      <td className="py-4 px-4">{getStatusBadge(r.status)}</td>
+                      <td className="py-4 px-4">{getStatusBadge(rr.status)}</td>
                       <td className="py-4 px-6 text-right space-x-2">
-                        {r.attachment_url && (
+                        {rr.attachment_url && (
                           <a
-                            href={r.attachment_url}
+                            href={rr.attachment_url}
                             target="_blank"
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 text-blue-400 hover:underline text-xs font-bold mr-3"
@@ -134,7 +135,7 @@ export default function AdminLeavePage() {
                           </a>
                         )}
                         <button
-                          onClick={() => setSelectedRequest(r)}
+                          onClick={() => setSelectedRequest(rr)}
                           className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs uppercase tracking-wider shadow-md transition"
                         >
                           Review / Action

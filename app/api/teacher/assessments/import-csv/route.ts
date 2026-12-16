@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { parseCSV } from '@/lib/csv-parser'
 import { db } from '@/lib/db'
-import { assessmentQuestion, assessment, teacher, term, subject } from '@/lib/db/schema'
+import { assessmentQuestion, assessment, teacher, term, subject, teacherOnSubject, class_ } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 
@@ -14,26 +14,36 @@ export async function POST(req: Request) {
 
   try {
     const formData = await req.formData()
-    const file = formData.get('file') as File
+    const file = formData.get('file')
     let assessmentId = formData.get('assessmentId') as string
     const title = formData.get('title') as string || 'CSV Imported Assessment'
     const type = formData.get('type') as string || 'ASSESSMENT_CBT'
     const subjectId = formData.get('subjectId') as string
     const duration = parseInt((formData.get('duration') as string) || '60', 10)
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: 'No CSV file uploaded' }, { status: 400 })
+    }
+    if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+      return NextResponse.json({ error: 'CSV file must be between 1 byte and 5 MB.' }, { status: 413 })
+    }
+    if (type && !['ASSESSMENT_CBT', 'EXAM_CBT', 'WEEKEND_ASSIGNMENT'].includes(type)) {
+      return NextResponse.json({ error: 'Invalid assessment type.' }, { status: 400 })
+    }
+    if (!Number.isInteger(duration) || duration < 1 || duration > 480) {
+      return NextResponse.json({ error: 'Assessment duration must be between 1 and 480 minutes.' }, { status: 400 })
     }
 
     const teacherProfile = await db.query.teacher.findFirst({ where: eq(teacher.userId, session.user.id) })
     if (!teacherProfile) return NextResponse.json({ error: 'Teacher profile not found' }, { status: 403 })
 
     const text = await file.text()
-    const data = parseCSV(text) as any[]
+    const data = parseCSV(text) as Record<string, string>[]
 
     if (!data || data.length === 0) {
       return NextResponse.json({ error: 'CSV file is empty or contains no valid records.' }, { status: 400 })
     }
+    if (data.length > 1000) return NextResponse.json({ error: 'CSV imports are limited to 1,000 questions.' }, { status: 413 })
 
     // Validate rows rigorously
     const invalidRows: string[] = []
@@ -64,6 +74,15 @@ export async function POST(req: Request) {
       if (!existingSubject) {
         return NextResponse.json({ error: 'Specified subject does not exist.' }, { status: 400 })
       }
+      const assignments = await db.query.teacherOnSubject.findMany({
+        where: and(eq(teacherOnSubject.teacherId, teacherProfile.id), eq(teacherOnSubject.subjectId, existingSubject.id)),
+      })
+      const assignedClasses = assignments.length
+        ? await db.query.class_.findMany({ where: eq(class_.schoolId, teacherProfile.schoolId || '') })
+        : []
+      if (!assignedClasses.some((item) => assignments.some((assignment) => assignment.classId === item.id))) {
+        return NextResponse.json({ error: 'You can only create assessments for an assigned subject and class.' }, { status: 403 })
+      }
 
       let currentTerm = await db.query.term.findFirst({ where: eq(term.isCurrent, true) })
       if (!currentTerm) {
@@ -91,7 +110,7 @@ export async function POST(req: Request) {
         totalPoints: data.reduce((sum, row) => sum + (parseInt(row.marks || row.points || '1', 10) || 1), 0),
         createdAt: new Date(),
         updatedAt: new Date(),
-      } as any)
+      })
 
       assessmentId = newId
     } else {
@@ -106,15 +125,16 @@ export async function POST(req: Request) {
         .where(eq(assessment.id, assessmentId))
     }
 
-    const questionsToInsert = data.map((row: any, index: number) => {
-      const marks = parseInt(row.marks || row.points || '1', 10) || 1
-      let parsedOptions: any = null
+    const questionsToInsert = data.map((row, index) => {
+      const marks = Math.max(1, Math.min(100, parseInt(row.marks || row.points || '1', 10) || 1))
+      let parsedOptions: string[] | null = null
       if (row.options) {
         try {
-          parsedOptions = typeof row.options === 'string' && row.options.startsWith('[')
-            ? JSON.parse(row.options)
-            : row.options.split(';').map((s: string) => s.trim())
-        } catch (e) {
+          const parsed = row.options.startsWith('[') ? JSON.parse(row.options) as unknown : row.options.split(';')
+          parsedOptions = Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')
+            ? parsed.map((item) => item.trim())
+            : null
+        } catch {
           parsedOptions = [row.options]
         }
       } else if (row.optionA || row.optionB) {
@@ -125,7 +145,7 @@ export async function POST(req: Request) {
         id: randomUUID(),
         assessmentId,
         questionText: (row.questionText || row.question).trim(),
-        questionType: row.questionType || 'multiple_choice',
+        questionType: normalizeQuestionType(row.questionType),
         points: marks,
         options: parsedOptions ? JSON.stringify(parsedOptions) : null,
         correctAnswer: (row.correctAnswer || row.answer || row.correct).trim(),
@@ -135,11 +155,25 @@ export async function POST(req: Request) {
       }
     })
 
-    await db.insert(assessmentQuestion).values(questionsToInsert as any)
+    await db.insert(assessmentQuestion).values(questionsToInsert)
 
     return NextResponse.json({ success: true, count: questionsToInsert.length, assessmentId })
-  } catch (error: any) {
+  } catch (error) {
     console.error('CSV import failed:', error)
-    return NextResponse.json({ error: error.message || 'Import failed' }, { status: 500 })
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Import failed' }, { status: 500 })
   }
+}
+
+function normalizeQuestionType(value: string | undefined) {
+  const normalized = (value || '').trim().toUpperCase().replace(/[\s-]+/g, '_')
+  const aliases: Record<string, string> = {
+    '': 'MCQ_SINGLE', MULTIPLE_CHOICE: 'MCQ_SINGLE', MCQ: 'MCQ_SINGLE',
+    SINGLE_CHOICE: 'MCQ_SINGLE', MULTIPLE_SELECT: 'MCQ_MULTIPLE',
+    FILL_IN_THE_BLANK: 'FILL_BLANK',
+  }
+  const type = aliases[normalized] || normalized
+  if (!['MCQ_SINGLE', 'MCQ_MULTIPLE', 'TRUE_FALSE', 'SHORT_ANSWER', 'FILL_BLANK'].includes(type)) {
+    throw new Error(`Unsupported question type: ${value}`)
+  }
+  return type
 }

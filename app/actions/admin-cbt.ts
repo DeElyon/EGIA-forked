@@ -62,8 +62,15 @@ export async function getAllAdminAssessments() {
     return []
   }
 
+  if (session.user.role !== 'SUPER_ADMIN' && !session.user.schoolId) return []
+
+  const schoolScope = session.user.role === 'SUPER_ADMIN'
+    ? undefined
+    : eq(assessment.schoolId, session.user.schoolId!)
   const allAssessments = await db.query.assessment.findMany({
+    ...(schoolScope ? { where: schoolScope } : {}),
     orderBy: [desc(assessment.updatedAt)],
+    limit: 100,
     with: {
       questions: true,
       subject: true,
@@ -86,6 +93,11 @@ export async function handleCBTDecision(
     throw new Error('Unauthorized')
   }
 
+  if (!['approve', 'reject'].includes(action)) throw new Error('Choose approve or reject.')
+  if (typeof comment !== 'string' || comment.trim().length > 2000) throw new Error('Review comments must be 2,000 characters or fewer.')
+  if (scheduledDate && !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) throw new Error('Invalid scheduled date.')
+  if (scheduledTime && !/^\d{2}:\d{2}$/.test(scheduledTime)) throw new Error('Invalid scheduled time.')
+
   const record = await db.query.assessment.findFirst({
     where: eq(assessment.id, assessmentId),
     with: { subject: true },
@@ -97,6 +109,9 @@ export async function handleCBTDecision(
 
   if (!hasAssessmentScope(session.user, record)) {
     throw new Error('Forbidden: Assessment is outside your school or department scope.')
+  }
+  if (!['pending_approval', 'draft'].includes(record.status || '')) {
+    throw new Error('This assessment has already been reviewed.')
   }
 
   const finalStatus = action === 'approve' ? 'approved' : 'rejected'

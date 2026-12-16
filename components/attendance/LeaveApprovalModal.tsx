@@ -22,6 +22,8 @@ export function LeaveApprovalModal({ request, onClose, onSuccess }: LeaveApprova
 
   if (!request) return null
 
+  const req = request as any;
+
   const handleApprove = async () => {
     setLoading(true)
     setErrorMessage(null)
@@ -60,7 +62,7 @@ export function LeaveApprovalModal({ request, onClose, onSuccess }: LeaveApprova
     }
   }
 
-  const teacherName = request.teacher ? `${request.teacher.firstname} ${request.teacher.lastname}` : 'Teacher'
+  const teacherName = req.teacher ? `${req.teacher.firstname} ${req.teacher.lastname}` : 'Teacher'
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
@@ -74,7 +76,7 @@ export function LeaveApprovalModal({ request, onClose, onSuccess }: LeaveApprova
 
         <div>
           <h2 className="text-xl font-black text-white">Review Leave Request</h2>
-          <p className="text-xs text-slate-400 font-bold mt-1">Submitted by <strong className="text-white">{teacherName}</strong> ({request.teacher?.staffcode || 'Staff'})</p>
+          <p className="text-xs text-slate-400 font-bold mt-1">Submitted by <strong className="text-white">{teacherName}</strong> ({req.teacher?.staffcode || 'Staff'})</p>
         </div>
 
         {errorMsg && (
@@ -88,21 +90,21 @@ export function LeaveApprovalModal({ request, onClose, onSuccess }: LeaveApprova
         <div className="p-4 bg-slate-900 border border-slate-800 rounded-2xl space-y-2 text-xs font-mono">
           <div className="flex justify-between">
             <span className="text-slate-400">Leave Type:</span>
-            <span className="text-teal-400 font-bold">{request.leave_type?.name || 'Leave'}</span>
+            <span className="text-teal-400 font-bold">{req.leave_type?.name || 'Leave'}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-slate-400">Duration:</span>
-            <span className="text-white font-bold">{request.start_date} to {request.end_date} ({request.total_days} Days)</span>
+            <span className="text-white font-bold">{req.start_date} to {req.end_date} ({req.total_days} Days)</span>
           </div>
           <div className="pt-2 border-t border-slate-800 text-slate-300 font-sans">
             <p className="text-[10px] uppercase text-slate-400 font-bold font-mono">Reason:</p>
-            <p className="mt-1">{request.reason}</p>
+            <p className="mt-1">{req.reason}</p>
           </div>
-          {request.attachment_url && (
+          {req.attachment_url && (
             <div className="pt-2 border-t border-slate-800 flex items-center justify-between font-sans">
               <span className="text-[10px] text-slate-400 font-bold uppercase font-mono">Attachment:</span>
               <a
-                href={request.attachment_url}
+                href={req.attachment_url}
                 target="_blank"
                 rel="noreferrer"
                 className="text-blue-400 hover:underline text-xs font-bold flex items-center gap-1"

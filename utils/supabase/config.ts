@@ -1,9 +1,10 @@
 const isProduction = process.env.NODE_ENV === "production";
+const isProductionBuild = process.env.NEXT_PHASE === "phase-production-build";
 
 export function getSupabaseUrl() {
   const value = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
   if (!value) {
-    if (isProduction) {
+    if (isProduction && !isProductionBuild) {
       throw new Error("Missing required NEXT_PUBLIC_SUPABASE_URL or SUPABASE_URL environment variable in production.");
     }
     return "http://localhost:54321";
@@ -19,7 +20,7 @@ export function getSupabasePublishableKey() {
     process.env.NEXT_PUBLIC_SUPABASE_KEY;
 
   if (!value) {
-    if (isProduction) {
+    if (isProduction && !isProductionBuild) {
       throw new Error("Missing required Supabase publishable key environment variable in production.");
     }
     return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.local";

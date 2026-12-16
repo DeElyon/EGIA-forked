@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { auth } from '@/lib/auth'
 import { sqlClient } from '@/lib/db'
 import { completeLearnAiPurchase } from '@/lib/learn-ai'
+import { paystackApiUrl } from '@/lib/payments/paystack-url'
 
 export async function GET(request: Request) {
   const session = await auth.getSession()
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
     const secretKey = process.env.PAYSTACK_SECRET_KEY
     if (!secretKey) throw new Error('Payment verification is unavailable.')
-    const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+    const response = await fetch(paystackApiUrl(`/transaction/verify/${encodeURIComponent(reference)}`), {
       headers: { Authorization: `Bearer ${secretKey}` },
       signal: AbortSignal.timeout(15000),
     })

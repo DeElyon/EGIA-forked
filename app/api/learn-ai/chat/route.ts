@@ -6,6 +6,7 @@ import { getLearnAiBalance, hasActiveCbtSession, isCrossOriginLearnAiRequest, LE
 import { isSystemFeatureEnabled } from '@/lib/resilience/feature-flags'
 
 type ChatMessage = { role: 'user' | 'assistant'; content: string }
+type AppContext = { page?: string; viewport?: string; input?: string; locale?: string }
 
 function errorResponse(message: string, status: number) {
   return NextResponse.json({ error: message }, { status })
@@ -70,7 +71,7 @@ export async function POST(request: Request) {
   const apiKey = process.env.GROQ_API_KEY || process.env.GROQ_AI_API
   if (!apiKey) return errorResponse('Learn AI is not configured yet.', 503)
 
-  let body: { messages?: unknown }
+  let body: { messages?: unknown; appContext?: unknown }
   try {
     if (Number(request.headers.get('content-length') || 0) > 64_000) {
       return errorResponse('Chat request is too large.', 413)
@@ -101,6 +102,13 @@ export async function POST(request: Request) {
   }
   if (totalCharacters > 12000 || messages[messages.length - 1].role !== 'user') {
     return errorResponse('Please send a shorter message.', 400)
+  }
+  const rawContext = body.appContext && typeof body.appContext === 'object' ? body.appContext as Record<string, unknown> : {}
+  const appContext: AppContext = {
+    page: typeof rawContext.page === 'string' && /^\/dashboard\/[a-z0-9/_-]{1,110}$/i.test(rawContext.page) ? rawContext.page : undefined,
+    viewport: ['small', 'medium', 'large'].includes(String(rawContext.viewport)) ? String(rawContext.viewport) : undefined,
+    input: ['touch', 'keyboard-or-pointer'].includes(String(rawContext.input)) ? String(rawContext.input) : undefined,
+    locale: typeof rawContext.locale === 'string' && /^[a-z0-9-]{1,24}$/i.test(rawContext.locale) ? rawContext.locale : undefined,
   }
 
   try {
@@ -352,6 +360,10 @@ export async function POST(request: Request) {
     const systemPrompt = [
       'You are Learn AI, the education assistant for EL Learners. Give accurate, concise, age-appropriate educational help. Be transparent when unsure. Use only the aggregate school or personal performance context supplied below; never claim access beyond it, reveal identifiers, change accounts, or perform actions.',
       `Authenticated role: ${role}. ${roleGuidance[role]}`,
+      'Be warm and conversational, vary explanations to fit the learner, and use an occasional emoji when it feels natural. Avoid repetitive openings and generic filler.',
+      appContext.page ? `Current app page: ${appContext.page}. Give navigation guidance that matches this screen when useful.` : '',
+      appContext.viewport ? `Current window size class: ${appContext.viewport}; input mode: ${appContext.input || 'unknown'}. Keep steps usable on this device.` : '',
+      appContext.locale ? `Preferred language/locale: ${appContext.locale}. Reply in the user's language when clear.` : '',
       school?.name ? `School context: ${school.name}.` : 'The user is not currently linked to a school.',
       classes ? `Registered class levels: ${classes}.` : '',
       school?.instructions ? `School learning guidance: ${school.instructions.slice(0, 4000)}` : '',

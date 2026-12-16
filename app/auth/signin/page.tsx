@@ -12,6 +12,7 @@ import { signInAction, activateIdentityAction } from './actions'
 import { RolePickerModal } from '@/components/auth/RolePickerModal'
 import { LoginContext, UserIdentity } from '@/lib/auth/resolveIdentities'
 import { toast } from 'sonner'
+import { ThemeToggle } from '@/components/ThemeToggle'
 
 export default function SignInPage() {
   const router = useRouter()
@@ -145,21 +146,24 @@ export default function SignInPage() {
   }
 
   return (
-    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_#eef2ff,_#f8fafc_48%,_#f1f5f9)] px-4 py-10 text-slate-900 sm:px-6">
+    <main className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-[radial-gradient(ellipse_at_top,_#eef2ff,_#f8fafc_48%,_#f1f5f9)] px-4 py-10 text-slate-900 dark:bg-[radial-gradient(ellipse_at_top,_#172554,_#020617_52%,_#020617)] dark:text-slate-100 sm:px-6">
       {/* Background Decor */}
-      <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 size-[32rem] -translate-x-1/2 rounded-full bg-indigo-300/30 blur-[140px]" />
+      <div aria-hidden="true" className="pointer-events-none absolute -top-40 left-1/2 size-[32rem] -translate-x-1/2 rounded-full bg-indigo-300/30 blur-[140px] dark:bg-indigo-500/15" />
+      <div className="absolute right-4 top-4 z-20 sm:right-6 sm:top-6">
+        <ThemeToggle />
+      </div>
 
       <div className="relative z-10 w-full max-w-md space-y-6">
         {/* Header */}
         <div className="space-y-3 text-center">
-          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/80 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-indigo-800 shadow-sm">
+          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/80 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-indigo-800 shadow-sm dark:border-indigo-400/20 dark:bg-slate-900/80 dark:text-indigo-200">
             <GraduationCap className="w-4 h-4" />
             <span>EL LEARNERS APP</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
             {loginMode === 'superadmin' ? 'Super Admin Portal' : 'Welcome Back'}
           </h1>
-          <p className="mx-auto max-w-sm text-sm leading-6 text-slate-600">
+          <p className="mx-auto max-w-sm text-sm leading-6 text-slate-600 dark:text-slate-300">
             {loginMode === 'superadmin'
               ? 'Secure easy login for Global Platform Administrators.'
               : 'Sign in using Email Address, Staff ID (Teacher), or Admission Number (Student).'}
@@ -167,7 +171,7 @@ export default function SignInPage() {
         </div>
 
         {/* Mode Switcher Tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white/85 p-1.5 shadow-lg shadow-slate-900/5" role="group" aria-label="Choose sign-in portal">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white/85 p-1.5 shadow-lg shadow-slate-900/5 dark:border-slate-700 dark:bg-slate-900/85 dark:shadow-black/20" role="group" aria-label="Choose sign-in portal">
           <button
             type="button"
             onClick={() => handleModeSwitch('standard')}
@@ -175,7 +179,7 @@ export default function SignInPage() {
             className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-all ${
               loginMode === 'standard'
                 ? 'bg-indigo-700 text-white shadow-sm'
-                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
             }`}
           >
             <UserCheck className="w-4 h-4" />
@@ -188,7 +192,7 @@ export default function SignInPage() {
             className={`flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition-all ${
               loginMode === 'superadmin'
                 ? 'bg-indigo-700 text-white shadow-sm'
-                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950'
+                : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
             }`}
           >
             <Crown className="w-4 h-4 text-amber-400" />
@@ -197,29 +201,29 @@ export default function SignInPage() {
         </div>
 
         {/* Card Form */}
-        <Card className="overflow-hidden rounded-3xl border border-slate-200 bg-white/95 shadow-2xl shadow-slate-900/10 backdrop-blur-xl">
+        <Card className="overflow-hidden rounded-3xl border border-slate-200 bg-white/95 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 dark:shadow-black/30">
           <CardContent className="space-y-6 p-5 sm:p-8">
             {error && (
-              <div role="alert" aria-live="polite" className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800">
-                <Shield className="w-5 h-5 text-rose-600 shrink-0" />
+              <div role="alert" aria-live="polite" className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
+                <Shield className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-300" />
                 <span>{error}</span>
               </div>
             )}
 
             {loginMode === 'superadmin' && (
-              <div className="flex items-start gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm leading-6 text-violet-900">
-                <Crown className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="flex items-start gap-3 rounded-xl border border-violet-200 bg-violet-50 p-4 text-sm leading-6 text-violet-900 dark:border-violet-900 dark:bg-violet-950/40 dark:text-violet-200">
+                <Crown className="w-4 h-4 shrink-0 text-amber-600 dark:text-amber-400" />
                 <span>Super Admin Mode Active: Authenticate with password to access system controls.</span>
               </div>
             )}
 
             <form onSubmit={handleSubmit} className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="email" className="text-sm font-semibold text-slate-800">
+                <Label htmlFor="email" className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                   {loginMode === 'superadmin' ? 'Super Admin Email' : 'Email, Staff ID, or Admission Number'}
                 </Label>
                 <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 w-4 h-4" />
                   <Input
                     id="email"
                     type="text"
@@ -234,10 +238,10 @@ export default function SignInPage() {
                     onChange={(e) => setEmail(e.target.value)}
                     required
                     aria-describedby="email-hint"
-                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600"
+                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
-                <p id="email-hint" className="pl-1 text-xs leading-5 text-slate-600">
+                <p id="email-hint" className="pl-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
                   {loginMode === 'superadmin'
                     ? 'Enter your registered Super Admin email account.'
                     : 'Use your registered school email address, staff code, or admission number.'}
@@ -246,18 +250,18 @@ export default function SignInPage() {
 
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
-                  <Label htmlFor="password" className="text-sm font-semibold text-slate-800">
+                  <Label htmlFor="password" className="text-sm font-semibold text-slate-800 dark:text-slate-200">
                     Password
                   </Label>
                   <Link
                     href="/auth/forgot-password"
-                    className="text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline hover:text-indigo-900"
+                    className="text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
                   >
                     Forgot Password?
                   </Link>
                 </div>
                 <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 w-4 h-4" />
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 w-4 h-4" />
                   <Input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
@@ -266,14 +270,14 @@ export default function SignInPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 pr-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600"
+                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 pr-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-600 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-600 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-slate-400 dark:hover:text-white"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
@@ -286,9 +290,9 @@ export default function SignInPage() {
                   id="remember"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="size-4 rounded border-slate-400 bg-white text-indigo-700 focus:ring-indigo-600"
+                  className="size-4 rounded border-slate-400 bg-white text-indigo-700 focus:ring-indigo-600 dark:border-slate-600 dark:bg-slate-950"
                 />
-                <label htmlFor="remember" className="cursor-pointer select-none text-sm text-slate-700">
+                <label htmlFor="remember" className="cursor-pointer select-none text-sm text-slate-700 dark:text-slate-300">
                   Use this portal automatically next time
                 </label>
               </div>
@@ -296,7 +300,7 @@ export default function SignInPage() {
               <Button
                 type="submit"
                 disabled={loading}
-                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold tracking-wide text-white shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white ${
+                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold tracking-wide text-white shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
                   loginMode === 'superadmin'
                     ? 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
                     : 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
@@ -317,31 +321,31 @@ export default function SignInPage() {
             </form>
 
             {/* Registration Navigation Links */}
-            <div className="space-y-4 border-t border-slate-200 pt-5 text-center">
-              <p className="text-sm text-slate-700">
+            <div className="space-y-4 border-t border-slate-200 pt-5 text-center dark:border-slate-700">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
                 Don't have a User Account?{' '}
                 <Link
                   href="/auth/signup"
-                  className="font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900"
+                  className="font-semibold text-indigo-700 underline underline-offset-4 hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
                 >
                   Create User Account
                 </Link>
               </p>
-              <p className="text-sm text-slate-700">
+              <p className="text-sm text-slate-700 dark:text-slate-300">
                 Don't have a School Account?{' '}
                 <Link
                   href="/school-registration"
-                  className="font-semibold text-emerald-700 underline underline-offset-4 hover:text-emerald-900"
+                  className="font-semibold text-emerald-700 underline underline-offset-4 hover:text-emerald-900 dark:text-emerald-300 dark:hover:text-emerald-200"
                 >
                   Create School Account
                 </Link>
               </p>
-              <div className="flex justify-center gap-4 pt-1 text-xs font-medium text-slate-600">
-                <Link href="/terms" className="hover:text-slate-900 transition-colors">
+              <div className="flex justify-center gap-4 pt-1 text-xs font-medium text-slate-600 dark:text-slate-400">
+                <Link href="/terms" className="transition-colors hover:text-slate-900 dark:hover:text-white">
                   Terms & Conditions
                 </Link>
                 <span>•</span>
-                <Link href="/privacy" className="hover:text-slate-900 transition-colors">
+                <Link href="/privacy" className="transition-colors hover:text-slate-900 dark:hover:text-white">
                   Privacy Policy
                 </Link>
               </div>
@@ -350,7 +354,7 @@ export default function SignInPage() {
         </Card>
 
         {/* Footer info */}
-        <div className="text-center text-xs text-slate-600">
+        <div className="text-center text-xs text-slate-600 dark:text-slate-400">
           <p>© 2026 EL LEARNERS APP</p>
         </div>
       </div>

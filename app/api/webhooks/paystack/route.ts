@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { processPaystackWebhook } from '@/lib/payments/service'
+import { completePaystackBillPurchase } from '@/lib/vtu/complete-paystack-purchase'
 
 const MAX_WEBHOOK_BYTES = 1_000_000
 
@@ -48,13 +49,18 @@ export async function POST(req: Request) {
     const signature = req.headers.get('x-paystack-signature')
 
     if (!signature) {
-      return NextResponse.json({ error: 'Missing payment signature header' }, { status: 400 })
+      return NextResponse.json({ error: 'Missing payment signature header' }, { status: 403 })
     }
 
     const result = await processPaystackWebhook(rawBody, signature)
 
     if (!result.success) {
-      return NextResponse.json({ error: result.error }, { status: 400 })
+      const status = result.error === 'Invalid or missing webhook signature' ? 403 : 400
+      return NextResponse.json({ error: result.error }, { status })
+    }
+
+    if (result.reference?.startsWith('bill-')) {
+      await completePaystackBillPurchase(result.reference)
     }
 
     return NextResponse.json({ received: true, ...result }, { status: 200 })

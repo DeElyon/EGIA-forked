@@ -78,28 +78,29 @@ export function SalaryDeductionTable({
               </tr>
             ) : (
               deductions.map((d) => {
-                const teacherName = d.teacher ? `${d.teacher.firstname} ${d.teacher.lastname}` : 'Teacher'
+                const dd = d as any;
+                const teacherName = dd.teacher ? `${dd.teacher.firstname} ${dd.teacher.lastname}` : 'Teacher'
                 return (
-                  <tr key={d.id} className="hover:bg-slate-800/40 transition">
+                  <tr key={dd.id} className="hover:bg-slate-800/40 transition">
                     <td className="py-4 px-6 font-bold text-white">
                       <div>
                         <p className="text-white font-bold">{teacherName}</p>
-                        <p className="text-[10px] text-slate-400">{d.teacher?.staffcode || 'Staff'}</p>
+                        <p className="text-[10px] text-slate-400">{dd.teacher?.staffcode || 'Staff'}</p>
                       </div>
                     </td>
                     <td className="py-4 px-4">
                       <span className="px-3 py-1 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-black uppercase">
-                        {d.deduction_type}
+                        {dd.deduction_type}
                       </span>
                     </td>
                     <td className="py-4 px-4 text-red-400 font-bold text-sm">
-                      - NGN {Number(d.amount).toLocaleString()}
+                      - NGN {Number(dd.amount).toLocaleString()}
                     </td>
                     <td className="py-4 px-4 text-slate-300 font-sans max-w-xs truncate">
-                      {d.reason || d.deduction_type}
+                      {dd.reason || dd.deduction_type}
                     </td>
                     <td className="py-4 px-4">
-                      {d.reversed ? (
+                      {dd.reversed ? (
                         <span className="px-2.5 py-1 rounded bg-slate-800 text-slate-400 border border-slate-700 text-[10px] font-bold line-through">
                           Reversed
                         </span>
@@ -110,10 +111,10 @@ export function SalaryDeductionTable({
                       )}
                     </td>
                     <td className="py-4 px-6 text-right">
-                      {isPrimaryAdmin && !d.reversed ? (
+                      {isPrimaryAdmin && !dd.reversed ? (
                         <button
-                          onClick={() => handleReverse(d.id)}
-                          disabled={reversingId === d.id}
+                          onClick={() => handleReverse(dd.id)}
+                          disabled={reversingId === dd.id}
                           className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold transition flex items-center gap-1.5 ml-auto disabled:opacity-50"
                         >
                           <RotateCcw className="w-3.5 h-3.5 text-amber-400" /> Reverse

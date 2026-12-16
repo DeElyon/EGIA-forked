@@ -458,6 +458,83 @@ create table if not exists public.transaction_ledger (
   updated_at timestamptz not null default now()
 );
 
+create table if not exists public.wallet_account (
+  id text primary key,
+  account_type text not null check (account_type in ('USER', 'SCHOOL')),
+  user_id text references public.user(id) on delete cascade,
+  school_id text not null references public.school(id) on delete cascade,
+  balance numeric(12,2) not null default 0 check (balance >= 0),
+  held_balance numeric(12,2) not null default 0 check (held_balance >= 0),
+  currency text not null default 'NGN',
+  updated_at timestamptz not null default now(),
+  check ((account_type = 'USER' and user_id is not null) or (account_type = 'SCHOOL' and user_id is null))
+);
+create unique index if not exists wallet_account_user_unique
+  on public.wallet_account(user_id) where account_type = 'USER';
+create unique index if not exists wallet_account_school_unique
+  on public.wallet_account(school_id) where account_type = 'SCHOOL';
+
+create table if not exists public.wallet_security (
+  user_id text primary key references public.user(id) on delete cascade,
+  pin_hash text,
+  pin_attempts integer not null default 0 check (pin_attempts >= 0),
+  pin_locked_until timestamptz,
+  is_wallet_locked boolean not null default false,
+  email_alerts boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.wallet_bank_account (
+  user_id text primary key references public.user(id) on delete cascade,
+  bank_code text not null,
+  bank_name text not null,
+  encrypted_account_number text not null,
+  account_number_last4 text not null,
+  account_name text not null,
+  recipient_code text not null,
+  is_active boolean not null default true,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.wallet_transaction (
+  id text primary key,
+  reference text not null unique,
+  wallet_id text not null references public.wallet_account(id) on delete cascade,
+  school_id text not null references public.school(id) on delete cascade,
+  user_id text references public.user(id) on delete set null,
+  type text not null,
+  status text not null default 'PENDING' check (status in ('PENDING','SUCCESS','FAILED','REVERSED')),
+  amount numeric(12,2) not null check (amount <> 0),
+  platform_fee numeric(12,2) not null default 0,
+  payout_amount numeric(12,2) not null default 0,
+  counterparty_user_id text references public.user(id) on delete set null,
+  beneficiary_student_id text references public.student(id) on delete set null,
+  metadata jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists wallet_transaction_owner_created_idx on public.wallet_transaction(user_id, created_at desc);
+create index if not exists wallet_transaction_school_created_idx on public.wallet_transaction(school_id, created_at desc);
+create index if not exists wallet_transaction_wallet_created_idx on public.wallet_transaction(wallet_id, created_at desc);
+
+create table if not exists public.wallet_reset_grant (
+  id text primary key,
+  user_id text not null references public.user(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.wallet_lock_token (
+  id text primary key,
+  user_id text not null references public.user(id) on delete cascade,
+  token_hash text not null unique,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+
 -- SCHOOL PAYMENT CONFIGURATION & RECEIPT UPLOADS
 create table if not exists public.school_payment_config (
   id text primary key default gen_random_uuid()::text,
@@ -1113,6 +1190,17 @@ ALTER TABLE public.teacher_leave_requests ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teacher_leave_balance ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teacher_salary_deductions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.school_attendance_config ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_account ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_security ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_bank_account ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_transaction ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_reset_grant ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.wallet_lock_token ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.password_reset_grants ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.otp_records ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.wallet_account, public.wallet_security, public.wallet_bank_account,
+  public.wallet_transaction, public.wallet_reset_grant, public.wallet_lock_token,
+  public.password_reset_grants, public.otp_records FROM anon, authenticated;
 
 DROP POLICY IF EXISTS teacher_attendance_read ON public.teacher_attendance;
 CREATE POLICY teacher_attendance_read ON public.teacher_attendance
@@ -1543,14 +1631,25 @@ create index if not exists idx_tournament_scores_student_id on public.tournament
 
 create table if not exists public.otp_records (
   id text primary key,
-  email text not null unique,
+  email text not null,
+  purpose text not null default 'GENERAL',
   hash text not null,
   attempts integer not null default 0,
   expires_at timestamp with time zone not null,
-  created_at timestamp with time zone default now()
+  created_at timestamp with time zone default now(),
+  unique (email, purpose)
 );
 
 create index if not exists idx_otp_records_email on public.otp_records(email);
+
+create table if not exists public.password_reset_grants (
+  id text primary key,
+  email text not null,
+  token_hash text not null unique,
+  expires_at timestamp with time zone not null,
+  used_at timestamp with time zone,
+  created_at timestamp with time zone not null default now()
+);
 
 create table if not exists public.book_borrowings (
   id text primary key,

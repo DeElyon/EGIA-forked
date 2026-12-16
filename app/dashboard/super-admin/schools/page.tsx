@@ -5,7 +5,10 @@ import DashboardLayout from '@/components/layout/dashboard-layout'
 import {
   getSuperAdminOverviewStats,
   toggleSchoolParentRegistrationAction,
-  updateSchoolPaymentStatusAction
+  updateSchoolPaymentStatusAction,
+  getSchoolDeletionRequestsAction,
+  processSchoolDeletionRequestAction,
+  rejectSchoolDeletionRequestAction
 } from '@/app/actions/super-admin'
 import { Building2, RefreshCw, Search } from 'lucide-react'
 import { toast } from 'sonner'
@@ -15,6 +18,7 @@ export default function ActiveSchoolsPage() {
   const [schools, setSchools] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+  const [deletionRequests, setDeletionRequests] = useState<any[]>([])
 
   const loadData = async () => {
     setLoading(true)
@@ -31,10 +35,36 @@ export default function ActiveSchoolsPage() {
     loadData()
   }, [])
 
+  const loadDeletionRequests = async () => {
+    try { setDeletionRequests(await getSchoolDeletionRequestsAction()) }
+    catch { toast.error('School deletion requests could not be loaded.') }
+  }
+  useEffect(() => { void loadDeletionRequests() }, [])
+
   useRealtimeSubscription('school', () => {
     loadData()
     toast.info('Schools directory updated in real time')
   })
+  useRealtimeSubscription('school_deletion_requests', () => { void loadDeletionRequests() })
+
+  const processDeletion = async (request: any) => {
+    const confirmation = window.prompt(`This permanently deletes ${request.schoolName}, its school data, and all user accounts linked to it. Type the exact school name to continue:`)
+    if (confirmation === null) return
+    try {
+      const result = await processSchoolDeletionRequestAction(request.id, confirmation)
+      toast.success(`School deleted. ${result.deletedUsers} linked accounts were removed.`)
+      await Promise.all([loadData(), loadDeletionRequests()])
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'School deletion could not be completed.') }
+  }
+
+  const rejectDeletion = async (request: any) => {
+    if (!confirm(`Reject the deletion request for ${request.schoolName} and restore the school's previous subscription state?`)) return
+    try {
+      await rejectSchoolDeletionRequestAction(request.id)
+      toast.success('Deletion request rejected. School access restored to its previous status.')
+      await Promise.all([loadData(), loadDeletionRequests()])
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Could not resolve the deletion request.') }
+  }
 
   const handleToggleParents = async (schoolId: string, current: boolean) => {
     const res = await toggleSchoolParentRegistrationAction(schoolId, !current)
@@ -95,6 +125,11 @@ export default function ActiveSchoolsPage() {
             className="w-full bg-white border border-slate-200 rounded-2xl pl-11 pr-4 py-3 text-xs font-bold text-slate-900 focus:outline-none focus:border-indigo-600 shadow-sm"
           />
         </div>
+
+        <section className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 sm:p-5">
+          <div><h2 className="font-bold text-rose-950">School account deletion requests</h2><p className="mt-1 text-sm text-rose-900">Review the stated reason. Processing removes the school and every linked user login.</p></div>
+          {deletionRequests.filter((request) => ['PENDING', 'FAILED', 'PROCESSING'].includes(request.status)).length === 0 ? <p className="rounded-xl bg-white p-4 text-sm text-slate-600">No requests are waiting for review.</p> : deletionRequests.filter((request) => ['PENDING', 'FAILED', 'PROCESSING'].includes(request.status)).map((request) => <article key={request.id} className="rounded-xl border border-rose-100 bg-white p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="font-bold text-slate-950">{request.schoolName}</h3><p className="text-xs text-slate-500">Requested by {request.requesterEmail} · {new Date(request.createdAt).toLocaleString()}</p></div><span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs font-bold text-amber-900">{request.status}</span></div><p className="mt-3 text-sm text-slate-700">{request.reason}</p>{request.failureReason && <p className="mt-2 text-xs text-rose-700">Last attempt: {request.failureReason}</p>}<div className="mt-4 flex flex-wrap gap-2"><button type="button" disabled={request.status === 'PROCESSING'} onClick={() => void processDeletion(request)} className="min-h-10 rounded-xl bg-rose-700 px-4 text-sm font-bold text-white disabled:opacity-50">Permanently delete school and users</button><button type="button" disabled={request.status === 'PROCESSING'} onClick={() => void rejectDeletion(request)} className="min-h-10 rounded-xl border border-slate-300 px-4 text-sm font-bold text-slate-700 disabled:opacity-50">Reject and restore school</button></div></article>)}
+        </section>
 
         {loading ? (
           <div className="p-12 text-center bg-white rounded-3xl border border-slate-200">

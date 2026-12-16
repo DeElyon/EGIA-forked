@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useEffect, useState } from 'react'
+import React, { FormEvent, useEffect, useState } from 'react'
 import DashboardLayout from '@/components/layout/dashboard-layout'
 import { getSuperAdminOverviewStats } from '@/app/actions/super-admin'
 import { getTransactionLedger } from '@/app/actions/admin-ops'
@@ -17,11 +17,25 @@ type WalletPageData = {
   totalSchools?: number
   totalUsers?: number
 }
+type GrantStudent = {
+  id: string
+  firstName: string
+  lastName: string
+  className: string
+  schoolId: string | null
+  schoolName: string | null
+}
 
 export default function RealTimeWalletsLedgerPage() {
   const [data, setData] = useState<WalletPageData | null>(null)
   const [loading, setLoading] = useState(true)
   const [searchQuery, setSearchQuery] = useState('')
+  const [students, setStudents] = useState<GrantStudent[]>([])
+  const [grantType, setGrantType] = useState<'scholarships' | 'prizes'>('scholarships')
+  const [studentId, setStudentId] = useState('')
+  const [grantAmount, setGrantAmount] = useState('')
+  const [grantReason, setGrantReason] = useState('')
+  const [grantBusy, setGrantBusy] = useState(false)
 
   const loadData = async () => {
     setLoading(true)
@@ -39,6 +53,13 @@ export default function RealTimeWalletsLedgerPage() {
 
   useEffect(() => {
     loadData()
+    fetch('/api/v1/admin/wallet/students', { cache: 'no-store' })
+      .then(async (response) => {
+        const result = await response.json() as { students?: GrantStudent[]; error?: string }
+        if (!response.ok) throw new Error(result.error || 'Student list could not be loaded.')
+        setStudents(result.students || [])
+      })
+      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : 'Student list could not be loaded.'))
   }, [])
 
   useRealtimeSubscription('transaction_ledger', () => {
@@ -69,6 +90,29 @@ export default function RealTimeWalletsLedgerPage() {
       item.reference,
     ]),
   ])
+  const grantFunds = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    setGrantBusy(true)
+    try {
+      const response = await fetch(`/api/v1/admin/${grantType}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Idempotency-Key': window.crypto.randomUUID(),
+        },
+        body: JSON.stringify({ studentId, amount: Number(grantAmount), reason: grantReason }),
+      })
+      const result = await response.json() as { error?: string }
+      if (!response.ok) throw new Error(result.error || 'Grant could not be processed.')
+      toast.success(`${grantType === 'scholarships' ? 'Scholarship' : 'Prize'} granted successfully.`)
+      setGrantAmount('')
+      setGrantReason('')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Grant could not be processed.')
+    } finally {
+      setGrantBusy(false)
+    }
+  }
 
   return (
     <DashboardLayout role="super-admin">
@@ -115,6 +159,40 @@ export default function RealTimeWalletsLedgerPage() {
             <p className="text-2xl font-black text-slate-900 mt-1">{data?.totalUsers || 0}</p>
           </div>
         </div>
+
+        <form onSubmit={grantFunds} className="grid gap-3 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-5">
+          <div className="sm:col-span-2 lg:col-span-5">
+            <h2 className="text-sm font-black text-slate-900">Award a scholarship or prize</h2>
+            <p className="mt-1 text-xs text-slate-500">Scholarships are held by the school; prizes are credited to the student’s spendable wallet.</p>
+          </div>
+          <label className="text-xs font-bold text-slate-600">
+            Grant type
+            <select required value={grantType} onChange={(event) => setGrantType(event.target.value as 'scholarships' | 'prizes')} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-slate-900">
+              <option value="scholarships">Scholarship (held)</option>
+              <option value="prizes">Prize (wallet balance)</option>
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-600">
+            Student
+            <select required value={studentId} onChange={(event) => setStudentId(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-slate-900">
+              <option value="">Select student</option>
+              {students.filter((item) => item.schoolId).map((item) => (
+                <option key={item.id} value={item.id}>{item.firstName} {item.lastName} · {item.className} · {item.schoolName}</option>
+              ))}
+            </select>
+          </label>
+          <label className="text-xs font-bold text-slate-600">
+            Amount (NGN)
+            <input required min="0.01" max="100000000" step="0.01" type="number" value={grantAmount} onChange={(event) => setGrantAmount(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-slate-900" />
+          </label>
+          <label className="text-xs font-bold text-slate-600">
+            Reason
+            <input required maxLength={500} value={grantReason} onChange={(event) => setGrantReason(event.target.value)} className="mt-1 h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-slate-900" />
+          </label>
+          <button type="submit" disabled={grantBusy || students.length === 0} className="h-10 self-end rounded-lg bg-emerald-700 px-4 text-xs font-black text-white hover:bg-emerald-800 disabled:opacity-50">
+            {grantBusy ? 'Processing…' : 'Submit grant'}
+          </button>
+        </form>
 
         <div className="relative">
           <Search className="w-4 h-4 absolute left-4 top-3.5 text-slate-400" />

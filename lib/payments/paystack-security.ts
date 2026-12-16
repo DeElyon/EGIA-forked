@@ -8,6 +8,8 @@ export interface PaystackWebhookBody {
     status?: string
     reference?: string
     amount?: number // in kobo
+    fees?: number | null // in kobo
+    requested_amount?: number | null // in kobo
     message?: string | null
     gateway_response?: string
     paid_at?: string

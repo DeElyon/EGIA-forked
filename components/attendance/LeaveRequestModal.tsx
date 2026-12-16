@@ -64,7 +64,7 @@ export function LeaveRequestModal({
       setErrorMessage('Please enter a detailed reason (at least 20 characters).')
       return
     }
-    if (selectedType?.requires_attachment && !file) {
+    if ((selectedType as any)?.requires_attachment && !file) {
       setErrorMessage('An attachment (PDF/PNG/JPEG) is required for this leave type.')
       return
     }
@@ -163,11 +163,14 @@ export function LeaveRequestModal({
               required
             >
               <option value="">Select leave category...</option>
-              {leaveTypes.map(t => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.is_paid ? 'Paid' : 'Unpaid'}, Max {t.default_days_per_year} days/yr)
-                </option>
-              ))}
+              {leaveTypes.map(t => {
+                const tt = t as any;
+                return (
+                  <option key={tt.id} value={tt.id}>
+                    {tt.name} ({tt.is_paid ? 'Paid' : 'Unpaid'}, Max {tt.default_days_per_year} days/yr)
+                  </option>
+                )
+              })}
             </select>
           </div>
 
@@ -219,7 +222,7 @@ export function LeaveRequestModal({
           {/* File Upload */}
           <div>
             <label className="block uppercase text-slate-400 mb-1">
-              Supporting Attachment {selectedType?.requires_attachment ? '(Required *)' : '(Optional)'}
+              Supporting Attachment {(selectedType as any)?.requires_attachment ? '(Required *)' : '(Optional)'}
             </label>
             <div className="relative border-2 border-dashed border-slate-800 hover:border-slate-700 bg-slate-900 rounded-xl p-4 text-center">
               <input

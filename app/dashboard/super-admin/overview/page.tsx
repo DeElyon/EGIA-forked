@@ -136,6 +136,12 @@ export default function SuperAdminOverviewPage() {
     const ledgerChannel = subscribeToTable('transaction_ledger', {
       callback: () => loadData(),
     })
+    const walletAccountChannel = subscribeToTable('wallet_account', {
+      callback: () => loadData(),
+    })
+    const walletTransactionChannel = subscribeToTable('wallet_transaction', {
+      callback: () => loadData(),
+    })
 
     return () => {
       unsubscribeFromTable(appsChannel)
@@ -145,6 +151,8 @@ export default function SuperAdminOverviewPage() {
       unsubscribeFromTable(supportChannel)
       unsubscribeFromTable(repliesChannel)
       unsubscribeFromTable(ledgerChannel)
+      unsubscribeFromTable(walletAccountChannel)
+      unsubscribeFromTable(walletTransactionChannel)
     }
   }, [])
 

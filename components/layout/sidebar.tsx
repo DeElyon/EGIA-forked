@@ -24,6 +24,7 @@ import {
   Clock,
   Gamepad2,
   Video,
+  Radio,
   Sparkles,
   X,
   BookMarked,
@@ -63,8 +64,11 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Student Gifting', icon: Award, href: '/dashboard/super-admin/gifts' },
         { label: 'CBT Approvals', icon: GraduationCap, href: '/dashboard/super-admin/cbts' },
         { label: 'Real-Time Wallets & Ledger', icon: Wallet, href: '/dashboard/super-admin/wallets' },
+        { label: 'My Wallet', icon: Wallet, href: '/dashboard/super-admin/wallet' },
+        { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/super-admin/bills' },
         { label: 'Active Users', icon: User, href: '/dashboard/super-admin/active-users' },
         { label: 'Students List', icon: Users, href: '/dashboard/admin/users/students/list' },
+        { label: 'Bulk Registration', icon: Users, href: '/dashboard/super-admin/bulk-registration' },
         { label: 'Teachers List', icon: User, href: '/dashboard/admin/users/teachers/list' },
         { label: 'Institution Transfers', icon: School, href: '/dashboard/admin/transfers' },
         { label: 'Academics Control', icon: BookOpen, href: '/dashboard/admin/academics' },
@@ -75,7 +79,8 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Pending Fees', icon: Clock, href: '/dashboard/admin/finance/fees/pending' },
         { label: 'Fees Structure', icon: CreditCard, href: '/dashboard/admin/finance/fees/structure' },
         { label: 'School Wallet', icon: Wallet, href: '/dashboard/admin/wallet' },
-        { label: 'Teacher Utility & Payroll', icon: Wallet, href: '/dashboard/admin/finance/teacher-requests' },
+        { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/admin/bills' },
+        { label: 'VTU & Teacher Payroll', icon: Wallet, href: '/dashboard/super-admin/vtu' },
         { label: 'Communication Hub', icon: MessageSquare, href: '/dashboard/admin/communication' },
         { label: 'School Support', icon: HelpCircle, href: '/dashboard/admin/communication/support' },
         { label: 'Disputes', icon: Shield, href: '/dashboard/admin/communication/disputes' },
@@ -107,6 +112,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Pending Fees', icon: Clock, href: '/dashboard/admin/finance/fees/pending' },
         { label: 'Fees Structure', icon: CreditCard, href: '/dashboard/admin/finance/fees/structure' },
         { label: 'School Wallet', icon: Wallet, href: '/dashboard/admin/wallet' },
+        { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/admin/bills' },
         { label: 'Teacher Utility & Payroll', icon: Wallet, href: '/dashboard/admin/finance/teacher-requests' },
         { label: 'Communication Hub', icon: MessageSquare, href: '/dashboard/admin/communication' },
         { label: 'Notifications', icon: Bell, href: '/dashboard/admin/communication/notifications/history' },
@@ -136,6 +142,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Disputes', icon: Shield, href: '/dashboard/teacher/communication/disputes' },
         { label: 'Notifications', icon: Bell, href: '/dashboard/teacher/communication/notifications' },
         { label: 'My Wallet', icon: Wallet, href: '/dashboard/teacher/wallet' },
+        { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/teacher/bills' },
         { label: 'Profile Settings', icon: User, href: '/dashboard/teacher/profile' },
         { label: 'Change Institution', icon: School, href: '/dashboard/transfer' },
       ]
@@ -149,6 +156,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
         { label: 'My Children Profile', icon: Users, href: '/dashboard/parent/children/list' },
         { label: 'Parent Wallet', icon: Wallet, href: '/dashboard/parent/wallet' },
+        { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/parent/bills' },
         { label: 'Payments History', icon: CreditCard, href: '/dashboard/parent/payments/history' },
         { label: 'Library Catalog', icon: BookOpen, href: '/dashboard/parent/library/available' },
         { label: 'Report Cards Desk', icon: FileText, href: '/dashboard/parent/results/report-card' },
@@ -172,6 +180,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Learner Wallet', icon: Wallet, href: '/dashboard/student/wallet' },
         { label: 'Digital Library Desk', icon: BookOpen, href: '/dashboard/student/library' },
         { label: 'Video Lecture Rooms', icon: Video, href: '/dashboard/student/video-sessions' },
+        { label: 'Weekend Live Classes', icon: Radio, href: '/dashboard/student/weekend-live' },
         { label: 'E-Books & Materials', icon: FolderOpen, href: '/dashboard/student/materials/e-books' },
         { label: 'CBT Assessments', icon: GraduationCap, href: '/dashboard/student/assessments/upcoming' },
         { label: 'School Calendar', icon: Calendar, href: '/dashboard/student/attendance/calendar' },
@@ -209,21 +218,21 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         .from('user')
         .select('schoolid')
         .eq('id', user.id)
-        .maybeSingle()
+        .maybeSingle() as any
 
-      const schoolId = userRec?.schoolid || user.user_metadata?.school_id
+      const schoolId = (userRec as any)?.schoolid || user.user_metadata?.school_id
 
       if (schoolId) {
         const { data: sch } = await supabase
           .from('school')
           .select('name, logo_url')
           .eq('id', schoolId)
-          .maybeSingle()
+          .maybeSingle() as any
 
         if (sch) {
           setSchoolInfo({
-            name: String(sch.name || 'EL LEARNERS'),
-            logoUrl: String(sch.logo_url || '/logo.svg')
+            name: String((sch as any).name || 'EL LEARNERS'),
+            logoUrl: String((sch as any).logo_url || '/logo.svg')
           })
         }
       }
@@ -235,12 +244,12 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
           .select('level, department')
           .eq('userid', user.id)
           .eq('is_active', true)
-          .maybeSingle()
+          .maybeSingle() as any
 
         if (roleRec) {
           setAdminRoleInfo({
-            level: String(roleRec.level || 'PRIMARY_ADMIN'),
-            department: roleRec.department ? String(roleRec.department) : null,
+            level: String((roleRec as any).level || 'PRIMARY_ADMIN'),
+            department: (roleRec as any).department ? String((roleRec as any).department) : null,
           })
         }
       }

@@ -35,6 +35,10 @@ CREATE TABLE IF NOT EXISTS public.school (
     updatedat timestamptz NOT NULL DEFAULT now()
 );
 
+ALTER TABLE public.school ADD COLUMN IF NOT EXISTS registration_paid_at timestamptz;
+ALTER TABLE public.school ADD COLUMN IF NOT EXISTS registration_due_date timestamptz;
+ALTER TABLE public.school ADD COLUMN IF NOT EXISTS salary_payment_date text;
+
 CREATE TABLE IF NOT EXISTS public."user" (
     id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
     email citext NOT NULL UNIQUE,
@@ -226,6 +230,9 @@ CREATE TABLE IF NOT EXISTS public.school_admin_roles (
     created_at timestamptz NOT NULL DEFAULT now(),
     UNIQUE (schoolid, userid)
 );
+
+ALTER TABLE public.school_admin_roles ADD COLUMN IF NOT EXISTS approved_by text REFERENCES public."user"(id) ON DELETE SET NULL;
+ALTER TABLE public.school_admin_roles ADD COLUMN IF NOT EXISTS approved_at timestamptz;
 
 CREATE TABLE IF NOT EXISTS public.school_registration_application (
     id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
@@ -709,6 +716,9 @@ CREATE TABLE IF NOT EXISTS public.notification_history (
 ALTER TABLE public.notification_history ADD COLUMN IF NOT EXISTS event_key text;
 ALTER TABLE public.notification_history ADD COLUMN IF NOT EXISTS school_id text;
 ALTER TABLE public.notification_history ADD COLUMN IF NOT EXISTS user_id text;
+CREATE UNIQUE INDEX IF NOT EXISTS notification_history_user_event_key_unique
+    ON public.notification_history (user_id, event_key)
+    WHERE event_key IS NOT NULL;
 
 -- ============================================================
 -- 6. SUPPORT / DISPUTES / AUDIT

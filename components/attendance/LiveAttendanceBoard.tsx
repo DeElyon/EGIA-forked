@@ -25,17 +25,18 @@ export function LiveAttendanceBoard({
   const [statusFilter, setStatusFilter] = useState('ALL')
 
   const filtered = records.filter(r => {
-    const teacherName = `${r.teacher?.firstname || ''} ${r.teacher?.lastname || ''} ${r.teacher?.staffcode || ''}`.toLowerCase()
+    const rr = r as any;
+    const teacherName = `${rr.teacher?.firstname || ''} ${rr.teacher?.lastname || ''} ${rr.teacher?.staffcode || ''}`.toLowerCase()
     const matchesSearch = teacherName.includes(search.toLowerCase())
-    const matchesStatus = statusFilter === 'ALL' || r.status === statusFilter
+    const matchesStatus = statusFilter === 'ALL' || rr.status === statusFilter
     return matchesSearch && matchesStatus
   })
 
   const counts = {
-    present: records.filter(r => r.status === 'PRESENT').length,
-    late: records.filter(r => r.status === 'LATE').length,
-    absent: records.filter(r => r.status === 'ABSENT').length,
-    leave: records.filter(r => r.status === 'ON_LEAVE').length,
+    present: records.filter(r => (r as any).status === 'PRESENT').length,
+    late: records.filter(r => (r as any).status === 'LATE').length,
+    absent: records.filter(r => (r as any).status === 'ABSENT').length,
+    leave: records.filter(r => (r as any).status === 'ON_LEAVE').length,
   }
 
   const formatTime = (iso?: string | null) => {
@@ -156,9 +157,10 @@ export function LiveAttendanceBoard({
                 </tr>
               ) : (
                 filtered.map((r) => {
-                  const teacherName = r.teacher ? `${r.teacher.firstname} ${r.teacher.lastname}` : 'Unknown Teacher'
+                  const rr = r as any;
+                  const teacherName = rr.teacher ? `${rr.teacher.firstname} ${rr.teacher.lastname}` : 'Unknown Teacher'
                   return (
-                    <tr key={r.id} className="hover:bg-slate-800/40 transition">
+                    <tr key={rr.id} className="hover:bg-slate-800/40 transition">
                       <td className="py-4 px-6 font-bold text-white">
                         <div className="flex items-center gap-3">
                           <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-teal-400 font-black text-xs">
@@ -166,28 +168,28 @@ export function LiveAttendanceBoard({
                           </div>
                           <div>
                             <p className="text-white font-bold">{teacherName}</p>
-                            <p className="text-[10px] text-slate-400">{r.teacher?.staffcode || 'No Staff Code'}</p>
+                            <p className="text-[10px] text-slate-400">{rr.teacher?.staffcode || 'No Staff Code'}</p>
                           </div>
                         </div>
                       </td>
                       <td className="py-4 px-4">
                         <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase border ${
-                          r.status === 'PRESENT' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
-                          r.status === 'LATE' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' :
-                          r.status === 'ABSENT' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
-                          r.status === 'ON_LEAVE' ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' :
+                          rr.status === 'PRESENT' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30' :
+                          rr.status === 'LATE' ? 'bg-amber-500/10 text-amber-400 border-amber-500/30' :
+                          rr.status === 'ABSENT' ? 'bg-red-500/10 text-red-400 border-red-500/30' :
+                          rr.status === 'ON_LEAVE' ? 'bg-blue-500/10 text-blue-400 border-blue-500/30' :
                           'bg-purple-500/10 text-purple-400 border-purple-500/30'
                         }`}>
-                          {r.status}
+                          {rr.status}
                         </span>
                       </td>
-                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(r.clock_in_at)}</td>
-                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(r.clock_out_at)}</td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(rr.clock_in_at)}</td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(rr.clock_out_at)}</td>
                       <td className="py-4 px-4 text-slate-400">
-                        {r.late_minutes && r.late_minutes > 0 ? (
-                          <span className="text-amber-400 font-bold">+{r.late_minutes}m late</span>
-                        ) : r.notes ? (
-                          <span className="text-slate-300 font-sans">{r.notes}</span>
+                        {rr.late_minutes && rr.late_minutes > 0 ? (
+                          <span className="text-amber-400 font-bold">+{rr.late_minutes}m late</span>
+                        ) : rr.notes ? (
+                          <span className="text-slate-300 font-sans">{rr.notes}</span>
                         ) : (
                           <span className="text-slate-500">-</span>
                         )}
@@ -195,7 +197,7 @@ export function LiveAttendanceBoard({
                       <td className="py-4 px-6 text-right">
                         {isPrimaryAdmin ? (
                           <button
-                            onClick={() => onOverrideClick && onOverrideClick(r)}
+                            onClick={() => onOverrideClick && onOverrideClick(rr)}
                             className="px-3 py-1.5 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-bold transition flex items-center gap-1 ml-auto"
                           >
                             <Shield className="w-3.5 h-3.5" /> Override

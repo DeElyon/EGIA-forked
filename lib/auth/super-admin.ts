@@ -1,7 +1,7 @@
 import 'server-only'
 import { db } from '@/lib/db'
 import { user as userTable, userRole as userRoleTable } from '@/lib/db/schema'
-import { eq, ilike, and } from 'drizzle-orm'
+import { eq, ilike, and, sql } from 'drizzle-orm'
 
 /**
  * Checks in real time whether a given email address belongs to a Super Admin account in the database.
@@ -14,7 +14,9 @@ export async function isSuperAdminEmail(email: string | null | undefined): Promi
       .select({ userId: userTable.id })
       .from(userTable)
       .innerJoin(userRoleTable, eq(userTable.id, userRoleTable.userId))
-      .where(and(ilike(userTable.email, cleanEmail), ilike(userRoleTable.role, 'SUPER_ADMIN')))
+      // Compare the exact, normalised email. `ilike` would treat `%` and `_` in
+      // the supplied address as wildcards and could match another admin.
+      .where(and(sql`lower(${userTable.email}) = ${cleanEmail}`, ilike(userRoleTable.role, 'SUPER_ADMIN')))
       .limit(1)
 
     return result.length > 0

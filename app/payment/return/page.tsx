@@ -13,7 +13,7 @@ function PaymentReturnContent() {
   const [state, setState] = useState<'loading' | 'success' | 'pending' | 'failed' | 'error'>('loading')
   const [message, setMessage] = useState('Confirming your payment securely…')
   const [showModal, setShowModal] = useState(false)
-  const [paymentDetails, setPaymentDetails] = useState<{ amount?: string; feeType?: string; schoolCode?: string; schoolName?: string } | null>(null)
+  const [paymentDetails, setPaymentDetails] = useState<{ amount?: string; feeType?: string; schoolCode?: string; schoolName?: string; purpose?: string; paidAt?: string; reference?: string } | null>(null)
 
   const verifyPayment = useCallback(async () => {
     if (!reference) {
@@ -36,11 +36,25 @@ function PaymentReturnContent() {
           : 'failed'
       setState(resStatus)
       if (result.payment || resultDetails.schoolCode || resultDetails.schoolName) {
+        let purpose = ''
+        if (resultDetails.schoolCode) {
+          purpose = `School registration subscription for ${resultDetails.schoolName || 'your school'} (${resultDetails.schoolCode})`
+        } else if (result.payment?.feeType) {
+          const ft = result.payment.feeType
+          purpose = ft === 'registration' || ft?.toLowerCase().includes('registration')
+            ? `Student registration fee payment`
+            : `School fee payment — ${ft.replace(/_/g, ' ')}`
+        } else {
+          purpose = 'Online payment'
+        }
         setPaymentDetails({
           amount: result.payment?.amount || (resultDetails.schoolCode ? '30161.25' : undefined),
           feeType: result.payment?.feeType || undefined,
           schoolCode: resultDetails.schoolCode,
-          schoolName: resultDetails.schoolName
+          schoolName: resultDetails.schoolName,
+          purpose,
+          paidAt: result.data?.paidAt || new Date().toISOString(),
+          reference: result.data?.reference || ''
         })
       }
       if (resStatus === 'success') {
@@ -93,14 +107,17 @@ function PaymentReturnContent() {
 
             <div className="space-y-2.5 rounded-2xl border border-slate-800 bg-slate-950 p-5 text-left font-mono text-xs font-semibold text-slate-300">
               <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>Status:</span> <span className={statusStyles.color === 'emerald' ? 'font-black text-emerald-400' : statusStyles.color === 'amber' ? 'font-black text-amber-400' : 'font-black text-red-400'}>{statusStyles.label}</span></p>
+              {paymentDetails?.reference && <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>Transaction Ref:</span> <span className="font-bold text-white">{paymentDetails.reference}</span></p>}
               {paymentDetails?.amount && <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>Amount:</span> <span className="font-bold text-white">NGN {Number(paymentDetails.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })}</span></p>}
+              {paymentDetails?.purpose && <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>What you paid for:</span> <span className="font-bold text-emerald-300">{paymentDetails.purpose}</span></p>}
               {paymentDetails?.schoolCode && (
                 <p className="flex justify-between border-b border-slate-800 pb-1.5"><span className="text-blue-400 font-bold">School Registration Code:</span> <span className="font-black text-blue-400 text-sm tracking-wider">{paymentDetails.schoolCode}</span></p>
               )}
               {paymentDetails?.schoolName && (
                 <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>School Name:</span> <span className="font-bold text-white">{paymentDetails.schoolName}</span></p>
               )}
-              {paymentDetails?.feeType && <p className="flex justify-between"><span>Fee Type:</span> <span className="font-bold uppercase text-orange-400">{paymentDetails.feeType}</span></p>}
+              {paymentDetails?.feeType && <p className="flex justify-between border-b border-slate-800 pb-1.5"><span>Fee Type:</span> <span className="font-bold uppercase text-orange-400">{paymentDetails.feeType}</span></p>}
+              {paymentDetails?.paidAt && <p className="flex justify-between"><span>Paid at:</span> <span className="font-bold text-white">{new Date(paymentDetails.paidAt).toLocaleString()}</span></p>}
               <p className="flex justify-between"><span>Payment Method:</span> <span className="font-bold text-blue-400">Online payment</span></p>
             </div>
 
@@ -108,7 +125,9 @@ function PaymentReturnContent() {
               {state === 'success' ? (
                 <>
                   <button onClick={handlePrintReceipt} className="flex h-12 flex-1 items-center justify-center rounded-2xl border border-slate-700 bg-slate-800 text-xs font-black text-white transition hover:bg-slate-700">Print receipt</button>
-                  <Link href="/dashboard/parent/payments/history" className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500">View payment history</Link>
+                  {reference.startsWith('EL-BULK-REG-')
+                    ? <a href={`/api/v1/admin/bulk-enroll/${encodeURIComponent(reference)}/credentials`} className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500">Download one-time credentials CSV</a>
+                    : <Link href="/dashboard/parent/payments/history" className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500">View payment history</Link>}
                 </>
               ) : state === 'pending' ? (
                 <>

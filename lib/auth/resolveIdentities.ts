@@ -8,7 +8,7 @@ import {
   student,
   school,
 } from '@/lib/db/schema'
-import { eq, ilike, sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { getRedirectUrlForIdentity, RoleType } from './redirectMap'
 import { isSuperAdminEmail, isSuperAdminUser } from './super-admin'
 
@@ -50,16 +50,17 @@ export async function resolveIdentities(userId: string, emailHint?: string): Pro
 
   if (!userRecord) {
     try {
-      // Attempt lookup by Staff ID or Admission Number (case-insensitive)
+      // Attempt lookup by Staff ID or Admission Number. Identifiers are stored
+      // uppercase; compare exactly so `%`/`_` cannot act as SQL wildcards.
       const cleanIdentifier = userId.trim().toUpperCase()
       const teacherRecord = await db.query.teacher.findFirst({
-        where: ilike(teacher.staffCode, cleanIdentifier)
+        where: eq(teacher.staffCode, cleanIdentifier)
       })
       if (teacherRecord?.userId) {
         targetUserId = teacherRecord.userId
       } else {
         const studentRecord = await db.query.student.findFirst({
-          where: ilike(student.admissionNumber, cleanIdentifier)
+          where: eq(student.admissionNumber, cleanIdentifier)
         })
         if (studentRecord?.userId) {
           targetUserId = studentRecord.userId

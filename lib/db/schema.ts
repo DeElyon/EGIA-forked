@@ -91,6 +91,7 @@ export const user = pgTable('user', {
   gender: text('gender'),
   adminLevel: text('adminlevel'),
   mustChangePassword: boolean('must_change_password').notNull().default(false),
+  firstLoginAt: timestamp('first_login_at', { withTimezone: true }),
   createdAt: timestamp('createdat', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updatedat', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -130,9 +131,12 @@ export const userFcmToken = pgTable('user_fcm_tokens', {
 }, (t) => [foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'), unique().on(t.userId, t.token)])
 
 export const notificationHistory = pgTable('notification_history', {
-  id: text('id').primaryKey(), userId: text('user_id'), title: text('title').notNull(), body: text('body').notNull(), type: text('type').notNull(),
+  id: text('id').primaryKey(), userId: text('user_id'), schoolId: text('school_id'), eventKey: text('event_key'), title: text('title').notNull(), body: text('body').notNull(), type: text('type').notNull(),
   data: jsonb('data'), sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(), delivered: boolean('delivered').notNull().default(false), readAt: timestamp('read_at', { withTimezone: true }), link: text('link'), metadata: jsonb('metadata'),
-}, (t) => [foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('set null')])
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('set null'),
+  unique().on(t.userId, t.eventKey),
+])
 
 // ===== SCHOOL CORE TABLES =====
 export const student = pgTable('student', {
@@ -416,6 +420,7 @@ export const cbtSessions = pgTable('cbt_sessions', {
   startedAt: timestamp('started_at', { withTimezone: true }).notNull().defaultNow(),
   endedAt: timestamp('ended_at', { withTimezone: true }),
   warningCount: integer('warning_count').default(0),
+  proctorLogs: jsonb('proctor_logs').notNull().default([]),
 }, (t) => [
   foreignKey({ columns: [t.assessmentId], foreignColumns: [assessment.id] }).onDelete('cascade'),
   foreignKey({ columns: [t.studentId], foreignColumns: [student.id] }).onDelete('cascade'),
@@ -595,6 +600,97 @@ export const transactionLedger = pgTable('transaction_ledger', {
   foreignKey({ columns: [t.receiptUploadId], foreignColumns: [paymentReceiptUploads.id] }).onDelete('set null'),
 ])
 
+export const walletAccount = pgTable('wallet_account', {
+  id: text('id').primaryKey(),
+  accountType: text('account_type').notNull(), // USER or SCHOOL
+  userId: text('user_id'),
+  // school_id is nullable for platform-level (Super Admin) personal wallets
+  schoolId: text('school_id'),
+  balance: numeric('balance', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  heldBalance: numeric('held_balance', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  currency: text('currency').notNull().default('NGN'),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+])
+
+export const walletSecurity = pgTable('wallet_security', {
+  userId: text('user_id').primaryKey(),
+  pinHash: text('pin_hash'),
+  pinAttempts: integer('pin_attempts').notNull().default(0),
+  pinLockedUntil: timestamp('pin_locked_until', { withTimezone: true }),
+  isWalletLocked: boolean('is_wallet_locked').notNull().default(false),
+  emailAlerts: boolean('email_alerts').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
+export const walletBankAccount = pgTable('wallet_bank_account', {
+  userId: text('user_id').primaryKey(),
+  bankCode: text('bank_code').notNull(),
+  bankName: text('bank_name').notNull(),
+  encryptedAccountNumber: text('encrypted_account_number').notNull(),
+  accountNumberLast4: text('account_number_last4').notNull(),
+  accountName: text('account_name').notNull(),
+  recipientCode: text('recipient_code').notNull(),
+  isActive: boolean('is_active').notNull().default(true),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
+export const walletTransaction = pgTable('wallet_transaction', {
+  id: text('id').primaryKey(),
+  reference: text('reference').notNull().unique(),
+  walletId: text('wallet_id').notNull(),
+  // school_id is nullable for platform-level (Super Admin) wallet transactions
+  schoolId: text('school_id'),
+  userId: text('user_id'),
+  type: text('type').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  platformFee: numeric('platform_fee', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  payoutAmount: numeric('payout_amount', { precision: 12, scale: 2 }).notNull().default('0.00'),
+  paystackFees: numeric('paystack_fees', { precision: 12, scale: 2 }),
+  amountCharged: numeric('amount_charged', { precision: 12, scale: 2 }),
+  amountRequested: numeric('amount_requested', { precision: 12, scale: 2 }),
+  counterpartyUserId: text('counterparty_user_id'),
+  beneficiaryStudentId: text('beneficiary_student_id'),
+  metadata: jsonb('metadata'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.walletId], foreignColumns: [walletAccount.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('set null'),
+  foreignKey({ columns: [t.counterpartyUserId], foreignColumns: [user.id] }).onDelete('set null'),
+  foreignKey({ columns: [t.beneficiaryStudentId], foreignColumns: [student.id] }).onDelete('set null'),
+])
+
+export const walletResetGrant = pgTable('wallet_reset_grant', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
+export const walletLockToken = pgTable('wallet_lock_token', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
 // ===== SCHOOL ADMIN ROLES =====
 export const schoolAdminRoles = pgTable('school_admin_roles', {
   id: text('id').primaryKey().default(sql`gen_random_uuid()::text`),
@@ -655,7 +751,9 @@ export const schoolRegistrationBatches = pgTable('school_registration_batches', 
   studentIds: jsonb('student_ids').notNull(),
   studentCount: integer('student_count').notNull(),
   amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
-  status: text('status').notNull().default('PENDING'), // PENDING, PAID, FAILED
+  payload: jsonb('payload').notNull().default(sql`'{}'::jsonb`),
+  credentialsDownloadedAt: timestamp('credentials_downloaded_at', { withTimezone: true }),
+  status: text('status').notNull().default('PENDING'), // PENDING, PROCESSING, PAID, PARTIAL_FAILURE, FAILED
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [
@@ -969,6 +1067,25 @@ export const teacherRequest = pgTable('teacher_request', {
   updatedAt: timestamp('updatedAt', { withTimezone: true }).notNull().defaultNow(),
 })
 
+export const platformBillPurchase = pgTable('platform_bill_purchase', {
+  id: text('id').primaryKey(),
+  idempotencyKey: text('idempotency_key').notNull().unique(),
+  createdBy: text('created_by').notNull().references(() => user.id),
+  schoolId: text('school_id').references(() => school.id),
+  service: text('service').notNull(),
+  status: text('status').notNull().default('PROCESSING'),
+  paymentMethod: text('payment_method').notNull().default('WALLET'),
+  paymentReference: text('payment_reference').unique(),
+  encryptedProviderPayload: text('encrypted_provider_payload'),
+  encryptedProviderResult: text('encrypted_provider_result'),
+  amount: numeric('amount', { precision: 12, scale: 2 }),
+  providerReference: text('provider_reference'),
+  recipientMasked: text('recipient_masked'),
+  description: text('description'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+})
+
 export const teacherWalletRelations = relations(teacherWallet, ({ one }) => ({
   teacher: one(teacher, { fields: [teacherWallet.teacherId], references: [teacher.id] }),
 }))
@@ -1038,10 +1155,22 @@ export const tournamentScores = pgTable('tournament_scores', {
 
 export const otpRecords = pgTable('otp_records', {
   id: text('id').primaryKey(),
-  email: text('email').notNull().unique(),
+  email: text('email').notNull(),
+  purpose: text('purpose').notNull().default('GENERAL'),
   hash: text('hash').notNull(),
   attempts: integer('attempts').notNull().default(0),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  unique().on(t.email, t.purpose),
+])
+
+export const passwordResetGrants = pgTable('password_reset_grants', {
+  id: text('id').primaryKey(),
+  email: text('email').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+  usedAt: timestamp('used_at', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
 })
 
@@ -1407,15 +1536,48 @@ export const adultEducationPayment = pgTable('adult_education_payments', {
 
 export const adultEducationClass = pgTable('adult_education_classes', {
   id: text('id').primaryKey(),
+  schoolId: text('school_id'),
   title: text('title').notNull(),
   description: text('description'),
   type: text('type').notNull(), // VIDEO, LIVE, ASSIGNMENT, SAVED_SESSION
   url: text('url'), // Video URL or meeting URL
+  scheduledAt: timestamp('scheduled_at', { withTimezone: true }),
+  streamStatus: text('stream_status').notNull().default('SCHEDULED'),
   content: text('content'), // Assignment details
   dueDate: timestamp('due_date', { withTimezone: true }),
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   teacherId: text('teacher_id') // Null/empty means Admin is the teacher
+}, (t) => [
+  foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.teacherId], foreignColumns: [teacher.id] }).onDelete('set null'),
+])
+
+export const schoolDeletionRequest = pgTable('school_deletion_requests', {
+  id: text('id').primaryKey(),
+  schoolId: text('school_id'),
+  schoolName: text('school_name').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  requesterEmail: text('requester_email').notNull(),
+  reason: text('reason').notNull(),
+  previousPaymentStatus: text('previous_payment_status').notNull(),
+  status: text('status').notNull().default('PENDING'),
+  failureReason: text('failure_reason'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 })
+
+export const liveSessionMessage = pgTable('live_session_messages', {
+  id: text('id').primaryKey(),
+  liveSessionId: text('live_session_id').notNull(),
+  userId: text('user_id').notNull(),
+  userName: text('user_name').notNull(),
+  userRole: text('user_role').notNull(),
+  content: text('content').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.liveSessionId], foreignColumns: [adultEducationClass.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
 
 export const systemSettings = pgTable('system_settings', {
   id: text('id').primaryKey(),

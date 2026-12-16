@@ -24,13 +24,15 @@ import {
 import { getTeacherWallet, getTeacherRequests, createDataAirtimeRequest } from '@/app/actions/teacher'
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription'
 import { downloadCsv } from '@/lib/download-csv'
+import { WalletPanel } from '@/components/wallet/WalletPanel'
 
 export default function TeacherWalletPage() {
-  const [wallet, setWallet] = useState<any | null>(null)
-  const [requests, setRequests] = useState<any[]>([])
+  type TeacherReceipt = { id: string; type: string; details: string | null; amount: string; createdAt: Date | string }
+  const [wallet, setWallet] = useState<Awaited<ReturnType<typeof getTeacherWallet>> | null>(null)
+  const [requests, setRequests] = useState<Awaited<ReturnType<typeof getTeacherRequests>>>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [activeReceipt, setActiveReceipt] = useState<any | null>(null)
+  const [activeReceipt, setActiveReceipt] = useState<TeacherReceipt | null>(null)
 
   // Request form state
   const [requestType, setRequestType] = useState<'DATA' | 'AIRTIME'>('DATA')
@@ -54,7 +56,7 @@ export default function TeacherWalletPage() {
   const downloadHistory = () => downloadCsv('teacher-financial-history.csv', [
     ['Date', 'Reference', 'Type', 'Details', 'Phone Number', 'Amount', 'Status'],
     ...requests.map((request) => [
-      request.createdAt,
+      String(request.createdAt),
       request.id,
       request.type,
       request.details,
@@ -90,8 +92,8 @@ export default function TeacherWalletPage() {
       setPhoneNumber('')
       setDetails('')
       await loadData()
-    } catch (err: any) {
-      alert(err.message || 'Failed to submit request')
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to submit request')
     } finally {
       setSubmitting(false)
     }
@@ -123,6 +125,7 @@ export default function TeacherWalletPage() {
   return (
     <DashboardLayout role="teacher">
       <div className="p-8 max-w-7xl mx-auto space-y-10 min-h-screen relative">
+        <WalletPanel />
         {/* Printable/Downloadable Transaction Receipt Modal */}
         {activeReceipt && (
           <div className="fixed inset-0 bg-slate-950/80 z-50 flex items-center justify-center p-6 animate-in fade-in duration-300">
@@ -185,7 +188,7 @@ export default function TeacherWalletPage() {
                 <Button
                   onClick={() => downloadCsv('teacher-transaction-slip.csv', [
                     ['Reference', 'Type', 'Details', 'Date', 'Amount'],
-                    [activeReceipt.id, activeReceipt.type, activeReceipt.details, activeReceipt.createdAt, activeReceipt.amount],
+                    [activeReceipt.id, activeReceipt.type, activeReceipt.details || '', String(activeReceipt.createdAt), activeReceipt.amount],
                   ])}
                   className="flex-1 bg-purple-600 hover:bg-purple-700 text-white h-12 rounded-xl font-bold flex items-center justify-center gap-1.5"
                 >
@@ -355,7 +358,7 @@ export default function TeacherWalletPage() {
                         <div className="text-right space-y-2">
                           <p className="font-black text-slate-900">₦{parseFloat(r.amount).toLocaleString()}</p>
                           <div className="flex items-center gap-2 justify-end">
-                            {getStatusBadge(r.status)}
+                            {getStatusBadge(r.status || 'pending')}
                             <Button
                               onClick={() => setActiveReceipt(r)}
                               size="sm"

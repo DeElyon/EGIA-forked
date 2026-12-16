@@ -1,0 +1,17 @@
+import { NextResponse } from 'next/server'
+import { getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
+import { sendWalletOtp } from '@/lib/wallet/otp'
+
+export async function POST(request: Request) {
+  if (!hasSameOrigin(request)) return NextResponse.json({ error: 'Cross-origin wallet requests are not allowed.' }, { status: 403 })
+  try {
+    const context = await getWalletContext()
+    if (!context.email) return NextResponse.json({ error: 'A verified account email is required.' }, { status: 400 })
+    await sendWalletOtp(context.userId, context.email, 'WALLET_UNLOCK')
+    return NextResponse.json({ success: true, message: 'A verification code has been sent to your account email.' })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Unauthorized') return NextResponse.json({ error: 'Sign in to unlock your wallet.' }, { status: 401 })
+    const message = error instanceof Error ? error.message : 'Could not send wallet verification code.'
+    return NextResponse.json({ error: message }, { status: message.startsWith('Too many') ? 429 : 500 })
+  }
+}

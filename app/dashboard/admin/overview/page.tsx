@@ -22,7 +22,6 @@ import {
 } from 'lucide-react'
 import { getAdminDashboardStats, getRecentAuditLogs } from '@/lib/api/queries'
 import { AdminRevenueChart } from '@/components/charts/admin-revenue-chart'
-import { SchoolPaymentLockModal } from '@/components/admin/SchoolPaymentLockModal'
 import Link from 'next/link'
 import DashboardLayout from '@/components/layout/dashboard-layout'
 
@@ -38,9 +37,6 @@ export default async function AdminOverviewPage() {
   let statsData = {
     schoolName: 'EL LEARNERS ACADEMY',
     schoolCode: '',
-    paymentStatus: 'PAID',
-    paymentReference: null as string | null,
-    adminEmail: '',
     schoolId: null as string | null,
     totalStudents: 0,
     totalTeachers: 0,
@@ -156,18 +152,6 @@ export default async function AdminOverviewPage() {
   return (
     <DashboardLayout role="admin">
     <div className="p-4 sm:p-8 max-w-[1600px] mx-auto space-y-8 sm:space-y-10">
-      {/* Non-Dismissible School Registration Pending or Failed Payment Lock Modal */}
-      {canViewFinance && (statsData.paymentStatus === 'PENDING' || statsData.paymentStatus === 'FAILED') && (
-        <SchoolPaymentLockModal
-          schoolName={statsData.schoolName}
-          adminEmail={statsData.adminEmail}
-          schoolId={statsData.schoolId}
-          paymentStatus={statsData.paymentStatus}
-          paymentReference={statsData.paymentReference}
-          schoolCode={statsData.schoolCode}
-        />
-      )}
-
       <div className="relative overflow-hidden rounded-[2.5rem] bg-slate-900 p-8 sm:p-12 text-white shadow-2xl">
          <div className="absolute top-0 right-0 p-8 opacity-10">
             <Activity size={300} strokeWidth={1} />

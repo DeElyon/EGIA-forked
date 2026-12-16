@@ -6,7 +6,6 @@ import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectValue } from '@/components/ui/select'
 import { getAdminWalletSummaryAction, awardStudentGiftAction } from '@/app/actions/payments'
 import { getAllStudents } from '@/app/actions/admin'
 import { createClient } from '@/lib/supabase/client'
@@ -15,16 +14,11 @@ import { toast } from 'sonner'
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription'
 import { downloadCsv } from '@/lib/download-csv'
 import { getPaymentMethodLabel } from '@/lib/payments/display'
+import { WalletPanel } from '@/components/wallet/WalletPanel'
 
 export default function AdminWalletPage() {
-  const [loading, setLoading] = useState(true)
-  const [students, setStudents] = useState<any[]>([])
-  const [walletSummary, setWalletSummary] = useState<{
-    totalRevenue: number
-    transactionCount: number
-    categoryBreakdown: Record<string, number>
-    recentTransactions: any[]
-  } | null>(null)
+  const [students, setStudents] = useState<Awaited<ReturnType<typeof getAllStudents>>>([])
+  const [walletSummary, setWalletSummary] = useState<Awaited<ReturnType<typeof getAdminWalletSummaryAction>> | null>(null)
 
   // Leaderboard Gift Award Modal
   const [showGiftModal, setShowGiftModal] = useState(false)
@@ -42,8 +36,6 @@ export default function AdminWalletPage() {
       setWalletSummary(summary)
     } catch (err) {
       console.warn('Admin wallet summary error:', err)
-    } finally {
-      setLoading(false)
     }
   }
 
@@ -79,7 +71,7 @@ export default function AdminWalletPage() {
   const downloadHistory = () => downloadCsv('school-transaction-history.csv', [
     ['Date', 'Direction', 'Type', 'Description', 'Amount', 'Status', 'Payment Method', 'Reference'],
     ...(walletSummary?.recentTransactions || []).map((transaction) => [
-      transaction.createdAt,
+      String(transaction.createdAt),
       transaction.direction,
       transaction.feeType,
       transaction.description,
@@ -110,8 +102,8 @@ export default function AdminWalletPage() {
         setShowGiftModal(false)
         setGiftData({ ...giftData, studentId: '' })
       }
-    } catch (err: any) {
-      toast.error(err.message || 'Award gift failed')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Award gift failed')
     } finally {
       setAwarding(false)
     }
@@ -120,6 +112,7 @@ export default function AdminWalletPage() {
   return (
     <DashboardLayout role="admin">
       <div className="p-6 sm:p-10 max-w-7xl mx-auto space-y-8">
+        <WalletPanel />
         {/* ADMIN COLOR PALETTE: WARM AMBER & GOLD GRADIENT HEADER */}
         <div className="p-8 rounded-[2.5rem] bg-gradient-to-r from-amber-600 via-yellow-600 to-amber-700 text-white shadow-2xl shadow-amber-500/20 relative overflow-hidden">
           <div className="absolute top-0 right-0 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none"></div>

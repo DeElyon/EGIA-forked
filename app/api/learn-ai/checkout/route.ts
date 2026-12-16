@@ -4,6 +4,7 @@ import { auth } from '@/lib/auth'
 import { sqlClient } from '@/lib/db'
 import { hasActiveCbtSession, isCrossOriginLearnAiRequest, LEARN_AI_PACKAGES, LEARN_AI_ROLES, type LearnAiPackageId } from '@/lib/learn-ai'
 import { isSystemFeatureEnabled } from '@/lib/resilience/feature-flags'
+import { paystackApiUrl } from '@/lib/payments/paystack-url'
 
 const MAX_PURCHASE_REQUEST_BYTES = 4_000
 
@@ -100,7 +101,7 @@ export async function POST(request: Request) {
          ${selectedPackage.tokens}, ${amountKobo}, ${reference})
     `
 
-    const response = await fetch('https://api.paystack.co/transaction/initialize', {
+    const response = await fetch(paystackApiUrl('/transaction/initialize'), {
       method: 'POST',
       headers: { Authorization: `Bearer ${secretKey}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({

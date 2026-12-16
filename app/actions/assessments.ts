@@ -2,7 +2,8 @@
 
 import { db } from '@/lib/db'
 import { assessment, assessmentQuestion, assessmentResult, studentAnswer, student, teacher, term, assessmentSchedule, cbtSessions, feeStructure, payment, parent, subject, class_, teacherOnSubject } from '@/lib/db/schema'
-import { eq, and, desc } from 'drizzle-orm'
+import { eq, and, desc, inArray } from 'drizzle-orm'
+import { sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { randomInt } from 'crypto'
@@ -17,6 +18,40 @@ import { claimFeeReminder, releaseFeeReminderClaim } from '@/lib/fees/fee-remind
 
 type SubmittedCbtAnswer = { questionId: string; answer: string | string[] }
 type ProctorLogEntry = { timestamp: string; type: string; message: string }
+
+const CBT_PROCTOR_EVENTS = new Set([
+  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'NO_FACE_DETECTED', 'MULTIPLE_PERSONS',
+  'PROHIBITED_OBJECT', 'MEDIA_STREAM_FALLBACK', 'MEDIA_STREAM_SUCCESS',
+])
+const CBT_VIOLATION_EVENTS = new Set([
+  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'NO_FACE_DETECTED', 'MULTIPLE_PERSONS', 'PROHIBITED_OBJECT',
+])
+
+export async function recordCbtProctorEvent(assessmentId: string, type: string, message: string) {
+  const session = await auth.getSession()
+  if (!session?.user || !['STUDENT', 'PUPIL'].includes(session.user.role.toUpperCase())) throw new Error('Unauthorized')
+  if (!CBT_PROCTOR_EVENTS.has(type) || typeof message !== 'string') throw new Error('Invalid proctor event.')
+  const limited = rateLimit(`cbt-proctor:${session.user.id}:${assessmentId}`, 30, 60)
+  if (!limited.allowed) throw new Error('Too many proctor events. Please continue your assessment.')
+  const profile = await db.query.student.findFirst({ where: eq(student.userId, session.user.id) })
+  if (!profile) throw new Error('Student profile not found.')
+  const safeMessage = message.replace(/[<>]/g, '').slice(0, 240)
+  const timestamp = new Date().toISOString()
+  const rows = await db.execute(sql`
+    UPDATE public.cbt_sessions
+    SET warning_count = COALESCE(warning_count, 0) + ${CBT_VIOLATION_EVENTS.has(type) ? 1 : 0},
+        proctor_logs = COALESCE(proctor_logs, '[]'::jsonb) || jsonb_build_array(
+          jsonb_build_object('timestamp', ${timestamp}, 'type', ${type}, 'message', ${safeMessage})
+        ),
+        status = CASE WHEN COALESCE(warning_count, 0) + ${CBT_VIOLATION_EVENTS.has(type) ? 1 : 0} >= 3 THEN 'TERMINATED' ELSE status END,
+        ended_at = CASE WHEN COALESCE(warning_count, 0) + ${CBT_VIOLATION_EVENTS.has(type) ? 1 : 0} >= 3 THEN now() ELSE ended_at END
+    WHERE assessment_id = ${assessmentId} AND student_id = ${profile.id} AND status = 'ONGOING'
+    RETURNING warning_count, status
+  `)
+  const row = (rows as unknown as Array<{ warning_count: number; status: string }>)[0]
+  if (!row) throw new Error('No active assessment session was found.')
+  return { warningCount: Number(row.warning_count) || 0, terminated: row.status === 'TERMINATED' }
+}
 
 async function getCbtFeeStatus(studentProfile: typeof student.$inferSelect) {
   if (!studentProfile.schoolId) {
@@ -295,20 +330,8 @@ export async function saveProctoredAssessmentResult(data: {
       pointsEarned,
     }
   })
-  const correctAnswers = answerRows.filter((answer) => answer.isCorrect).length
   const totalPoints = dbAssessment.questions.reduce((total, question) => total + Math.max(Number(question.points) || 0, 0), 0)
-  const earnedPoints = answerRows.reduce((total, answer) => total + answer.pointsEarned, 0)
-  const score = totalPoints > 0 ? Number(((earnedPoints / totalPoints) * 100).toFixed(2)) : 0
   const boundedTimeSpent = Number.isFinite(data.timeSpent) ? Math.max(0, Math.min(Math.trunc(data.timeSpent), 7_200)) : 0
-  const warningCount = Number.isInteger(data.warningCount) ? Math.max(0, Math.min(data.warningCount, 100)) : 0
-  const proctorLogs = Array.isArray(data.proctorLogs)
-    ? data.proctorLogs.filter((entry): entry is ProctorLogEntry => Boolean(entry) && typeof entry === 'object')
-      .slice(-100).map((entry) => ({
-        timestamp: String(entry.timestamp || '').slice(0, 40),
-        type: String(entry.type || '').slice(0, 80),
-        message: String(entry.message || '').slice(0, 500),
-      }))
-    : []
   const assessmentVideo = typeof data.assessmentVideo === 'string' &&
     data.assessmentVideo.startsWith('data:video/') && data.assessmentVideo.length <= 1_400_000
     ? data.assessmentVideo
@@ -320,14 +343,23 @@ export async function saveProctoredAssessmentResult(data: {
       where: and(
         eq(cbtSessions.studentId, studentProfile.id),
         eq(cbtSessions.assessmentId, data.assessmentId),
-        eq(cbtSessions.status, 'ONGOING'),
+        inArray(cbtSessions.status, ['ONGOING', 'TERMINATED']),
       ),
     })
     if (!activeSession) throw new Error('There is no active CBT session to submit.')
 
+    const terminatedByProctor = activeSession.status === 'TERMINATED' || Number(activeSession.warningCount || 0) >= 3
+    const submittedAnswers = terminatedByProctor
+      ? answerRows.map((answer) => ({ ...answer, isCorrect: false, pointsEarned: 0 }))
+      : answerRows
+    const submittedCorrectAnswers = submittedAnswers.filter((answer) => answer.isCorrect).length
+    const submittedEarnedPoints = submittedAnswers.reduce((total, answer) => total + answer.pointsEarned, 0)
+    const submittedScore = terminatedByProctor || totalPoints <= 0
+      ? 0
+      : Number(((submittedEarnedPoints / totalPoints) * 100).toFixed(2))
     const [claimedSession] = await tx.update(cbtSessions)
       .set({ status: 'COMPLETED', endedAt: new Date() })
-      .where(and(eq(cbtSessions.id, activeSession.id), eq(cbtSessions.status, 'ONGOING')))
+      .where(and(eq(cbtSessions.id, activeSession.id), inArray(cbtSessions.status, ['ONGOING', 'TERMINATED'])))
       .returning({ id: cbtSessions.id })
     if (!claimedSession) throw new Error('This CBT session has already been submitted.')
 
@@ -343,19 +375,19 @@ export async function saveProctoredAssessmentResult(data: {
       id: resultId,
       assessmentId: data.assessmentId,
       studentId: studentProfile.id,
-      score: score.toString(),
+      score: submittedScore.toString(),
       totalQuestions: dbAssessment.questions.length,
-      correctAnswers,
+      correctAnswers: submittedCorrectAnswers,
       timeSpent: boundedTimeSpent,
-      status: data.status,
+      status: terminatedByProctor ? 'failed_proctoring' : data.status,
       assessmentVideo,
-      warningCount,
-      proctorLogs: JSON.stringify(proctorLogs),
+      warningCount: Number(activeSession.warningCount || 0),
+      proctorLogs: JSON.stringify(Array.isArray(activeSession.proctorLogs) ? activeSession.proctorLogs : []),
       createdAt: new Date(),
     })
 
     if (answerRows.length) {
-      await tx.insert(studentAnswer).values(answerRows.map((answer) => ({
+      await tx.insert(studentAnswer).values(submittedAnswers.map((answer) => ({
         id: crypto.randomUUID(),
         assessmentResultId: resultId,
         questionId: answer.questionId,

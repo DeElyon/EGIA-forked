@@ -1,0 +1,27 @@
+name: Paystack transfer reconciliation
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+jobs:
+  reconcile-pending-transfers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Reconcile pending Paystack transfers
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VERCEL_URL: ${{ vars.VERCEL_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured in GitHub Actions secrets" >&2
+            exit 1
+          fi
+          if [ -z "$VERCEL_URL" ]; then
+            echo "VERCEL_URL is not configured in GitHub Actions variables" >&2
+            exit 1
+          fi
+          curl --fail-with-body --show-error --silent \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            "https://$VERCEL_URL/api/cron/paystack-transfers"

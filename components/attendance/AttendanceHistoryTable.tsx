@@ -77,35 +77,38 @@ export function AttendanceHistoryTable({ records, loading }: AttendanceHistoryTa
                 </td>
               </tr>
             ) : (
-              records.map((r) => (
-                <tr key={r.id} className="hover:bg-slate-800/40 transition">
-                  <td className="py-4 px-4 sm:px-6 font-bold text-white">
-                    {new Date(r.work_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
-                  </td>
-                  <td className="py-4 px-4">{getStatusBadge(r.status)}</td>
-                  <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(r.clock_in_at)}</td>
-                  <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(r.clock_out_at)}</td>
-                  <td className="py-4 px-4 text-slate-300 font-bold">{formatHours(r.total_minutes)}</td>
-                  <td className="py-4 px-4 text-slate-400">
-                    {r.late_minutes && r.late_minutes > 0 ? (
-                      <span className="text-amber-400 font-bold">+{r.late_minutes}m late</span>
-                    ) : r.early_exit_minutes && r.early_exit_minutes > 0 ? (
-                      <span className="text-purple-400 font-bold">-{r.early_exit_minutes}m early</span>
-                    ) : (
-                      <span className="text-slate-500">On Time</span>
-                    )}
-                  </td>
-                  <td className="py-4 px-4 text-right">
-                    {r.is_manual_override ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold" title={r.override_reason || 'Manual Correction'}>
-                        <Shield className="w-3 h-3" /> Corrected
-                      </span>
-                    ) : (
-                      <span className="text-slate-600">-</span>
-                    )}
-                  </td>
-                </tr>
-              ))
+              records.map((r) => {
+                  const rr = r as any;
+                  return (
+                    <tr key={rr.id} className="hover:bg-slate-800/40 transition">
+                      <td className="py-4 px-4 sm:px-6 font-bold text-white">
+                        {new Date(rr.work_date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })}
+                      </td>
+                      <td className="py-4 px-4">{getStatusBadge(rr.status)}</td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(rr.clock_in_at)}</td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">{formatTime(rr.clock_out_at)}</td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">{formatHours(rr.total_minutes)}</td>
+                      <td className="py-4 px-4 text-slate-400">
+                        {rr.late_minutes && rr.late_minutes > 0 ? (
+                          <span className="text-amber-400 font-bold">+{rr.late_minutes}m late</span>
+                        ) : rr.early_exit_minutes && rr.early_exit_minutes > 0 ? (
+                          <span className="text-purple-400 font-bold">-{rr.early_exit_minutes}m early</span>
+                        ) : (
+                          <span className="text-slate-500">On Time</span>
+                        )}
+                      </td>
+                      <td className="py-4 px-4 text-right">
+                        {rr.is_manual_override ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 text-[10px] font-bold" title={rr.override_reason || 'Manual Correction'}>
+                            <Shield className="w-3 h-3" /> Corrected
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
             )}
           </tbody>
         </table>

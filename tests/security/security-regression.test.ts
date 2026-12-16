@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { checkQuota, DEFAULT_RESOURCE_LIMITS } from '../../lib/limits'
 import { verifyDocumentAccessAuthorization } from '../../lib/storage-media'
 import { rateLimit } from '../../lib/rate-limit'
@@ -7,6 +9,17 @@ import { getRedirectUrlForIdentity } from '../../lib/auth/redirectMap'
 import { canSchoolAdminAccess } from '../../lib/auth/school-admin-permissions'
 import { getCbtFeeClearance } from '../../lib/fees/cbt-clearance'
 import { generateExamAccessCode, isValidExamAccessCode } from '../../lib/assessments/access-code'
+import {
+  canLinkWard,
+  isAllowedInvitationRole,
+  isSafeUploadUrl,
+  isValidEmail,
+  normalizeAdminLevel,
+  normalizeEmail,
+  portalRoleMatches,
+  validateRegistrationPassword,
+} from '../../lib/auth/portal-role-policy'
+import { billPurchaseSchema } from '../../lib/vtu/products'
 
 test('Multi-tenant storage document access prevents cross-school leaking', () => {
   // A teacher from school A requesting a document owned by school B must be denied
@@ -121,4 +134,63 @@ test('Exam CBT access codes are exactly six alphanumeric characters', () => {
   assert.equal(isValidExamAccessCode('12345'), false)
   assert.equal(isValidExamAccessCode('1234567'), false)
   assert.equal(isValidExamAccessCode('ABC-12'), false)
+})
+
+test('Portal role selection only accepts roles stored by the database', () => {
+  assert.equal(portalRoleMatches('SCHOOL_ADMIN', 'ADMIN'), true)
+  assert.equal(portalRoleMatches('TEACHER', 'TEACHER'), true)
+  assert.equal(portalRoleMatches('ADMIN', 'TEACHER'), false)
+  assert.equal(portalRoleMatches('SUPER_ADMIN', 'TEACHER'), false)
+  assert.equal(portalRoleMatches('', 'TEACHER'), false)
+  assert.equal(isAllowedInvitationRole('TEACHER'), true)
+  assert.equal(isAllowedInvitationRole('PARENT'), true)
+  assert.equal(isAllowedInvitationRole('ADMIN'), false)
+  assert.equal(isAllowedInvitationRole('SUPER_ADMIN'), false)
+  assert.equal(normalizeAdminLevel('hod_science'), 'HOD_SCIENCE')
+  assert.equal(normalizeAdminLevel('drop table'), 'PRIMARY_ADMIN')
+})
+
+test('Ward linking stays inside the acting school and cannot steal a child', () => {
+  assert.equal(canLinkWard({ wardSchoolId: 'school-a', actorSchoolId: 'school-a', wardParentId: null }), true)
+  assert.equal(canLinkWard({ wardSchoolId: 'school-b', actorSchoolId: 'school-a', wardParentId: null }), false)
+  assert.equal(canLinkWard({ wardSchoolId: 'school-a', actorSchoolId: 'school-a', wardParentId: 'parent-1' }), false)
+  assert.equal(canLinkWard({ wardSchoolId: null, actorSchoolId: 'school-a', wardParentId: null }), false)
+  assert.equal(canLinkWard({ wardSchoolId: 'school-a', actorSchoolId: null, wardParentId: null }), false)
+})
+
+test('Registration credentials and upload URLs fail closed on unsafe input', () => {
+  assert.equal(normalizeEmail('  Admin@Example.COM '), 'admin@example.com')
+  assert.equal(isValidEmail('not-an-email'), false)
+  assert.equal(validateRegistrationPassword('short'), 'Password must be at least 8 characters long.')
+  assert.equal(validateRegistrationPassword('a'.repeat(129)), 'Password must be 128 characters or fewer.')
+  assert.equal(validateRegistrationPassword('valid-password'), null)
+
+  assert.equal(isSafeUploadUrl('https://project.supabase.co/storage/v1/object/proof.pdf', ['project.supabase.co']), true)
+  assert.equal(isSafeUploadUrl('http://project.supabase.co/proof.pdf', ['project.supabase.co']), false)
+  assert.equal(isSafeUploadUrl('javascript:alert(1)'), false)
+  assert.equal(isSafeUploadUrl('https://user:pass@project.supabase.co/proof.pdf'), false)
+  assert.equal(isSafeUploadUrl('https://evil.example/proof.pdf', ['project.supabase.co']), false)
+})
+
+test('Bill purchase payloads reject unsafe identifiers and amounts', () => {
+  assert.equal(billPurchaseSchema.safeParse({ service: 'DATA', planId: '123', phone: '08012345678' }).success, true)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'DATA', planId: ' ', phone: '08012345678' }).success, false)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'AIRTIME', networkId: '1', amount: 49, phone: '08012345678' }).success, false)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'AIRTIME', networkId: '1', amount: 50, phone: '08012345678' }).success, true)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'ELECTRICITY', providerId: '1', meterNumber: '12', meterType: 'PREPAID', amount: 500 }).success, false)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'EXAM_PIN', boardId: 'waec', quantity: 21 }).success, false)
+  assert.equal(billPurchaseSchema.safeParse({ service: 'DATA', planId: '123', phone: '08012345678', extra: true }).success, false)
+})
+
+test('Sign-in and registration code never reset passwords or trust client roles', () => {
+  const root = fileURLToPath(new URL('../../', import.meta.url))
+  const signin = readFileSync(`${root}app/auth/signin/actions.ts`, 'utf8')
+  const authServer = readFileSync(`${root}app/actions/auth-server.ts`, 'utf8')
+
+  // The removed backdoors must not return.
+  assert.equal(/updateUserById\([^)]*password:/.test(signin.replace(/\n/g, ' ')), false)
+  assert.equal(/findAuthUserByEmail/.test(signin), false)
+  assert.equal(/updateUserById\(existingAuthUser\.id/.test(authServer), false)
+  assert.equal(/user_metadata\?\.role/.test(signin), false)
+  assert.equal(/role:\s*targetRoleName/.test(authServer), false)
 })

@@ -1,4 +1,4 @@
-export type LearnAiMessage = { role: 'user' | 'assistant'; content: string }
+export type LearnAiMessage = { role: 'user' | 'assistant'; content: string; timestamp?: string }
 
 const HISTORY_TTL_MS = 24 * 60 * 60 * 1000
 

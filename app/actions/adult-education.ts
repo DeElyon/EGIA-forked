@@ -9,7 +9,9 @@ import {
   systemSettings,
   parent,
   teacher,
-  transactions
+  transactions,
+  student,
+  school,
 } from '@/lib/db/schema'
 import { eq, and, desc } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
@@ -17,6 +19,8 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { cookies } from 'next/headers'
 import { initializePaystackPayment } from '@/lib/payments/service'
+import { canSchoolAdminAccess } from '@/lib/auth/school-admin-permissions'
+import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 
 async function getParentProfile() {
   const session = await auth.getSession()
@@ -26,6 +30,21 @@ async function getParentProfile() {
   })
   if (!profile) throw new Error('Parent profile not found')
   return { session, profile }
+}
+
+async function assertSchoolSubscriptionCurrent(schoolId: string) {
+  const record = await db.query.school.findFirst({ where: eq(school.id, schoolId) })
+  if (!record || record.paymentStatus.toUpperCase() !== 'PAID') throw new Error('The school subscription must be current to access live sessions.')
+  const dueAt = record.registrationDueDate || new Date((record.registrationPaidAt || record.createdAt).getTime() + 60 * 24 * 60 * 60 * 1000)
+  if (dueAt.getTime() <= Date.now()) throw new Error('The school bi-monthly subscription is overdue.')
+}
+
+function sanitizeStreamUrl(rawUrl: string | null) {
+  if (!rawUrl) return null
+  try {
+    const parsed = new URL(rawUrl)
+    return parsed.protocol === 'https:' && !parsed.username && !parsed.password ? parsed.toString() : null
+  } catch { return null }
 }
 
 export async function checkWeeklyPaymentStatus() {
@@ -101,6 +120,7 @@ export async function enrollInAdultEducation(data: {
   await db.insert(adultEducationEnrollment).values({
     id: enrollmentId,
     parentId: profile.id,
+    schoolId: profile.schoolId,
     daysOfWeek: data.daysOfWeek,
     subjectToLearn: data.subjectToLearn,
     preferredTime: data.preferredTime,
@@ -192,23 +212,47 @@ export async function completeAdultEducationPayment(reference: string) {
   return { success: true }
 }
 
-export async function getAdultClasses(type?: string) {
-  // Enforce gating check!
-  const status = await checkWeeklyPaymentStatus()
-  if (!status.isPaid) {
-    throw new Error('Access Denied: Please complete your Adult Education weekly fee of NGN 2000.')
+export async function getAdultClasses(type?: string, requestedSchoolId?: string) {
+  const session = await auth.getSession()
+  if (!session?.user) throw new Error('Sign in to view live classes.')
+  const role = session.user.role.toUpperCase()
+  if (role === 'SUPER_ADMIN' && !await isSuperAdminUser(session.user.id) && !await isSuperAdminEmail(session.user.email)) {
+    throw new Error('Super Admin access could not be verified.')
   }
-
-  if (type) {
-    return await db.query.adultEducationClass.findMany({
-      where: eq(adultEducationClass.type, type),
-      orderBy: [desc(adultEducationClass.createdAt)]
-    })
+  let schoolId = session.user.schoolId || null
+  if (role === 'TEACHER') {
+    if (!await isTeacherAppointedForAdultEd()) throw new Error('Only the appointed Adult Education teacher can manage these classes.')
+    const profile = await db.query.teacher.findFirst({ where: eq(teacher.userId, session.user.id) })
+    if (!profile?.schoolId || (schoolId && profile.schoolId !== schoolId)) throw new Error('Teacher school assignment could not be verified.')
+    schoolId = profile.schoolId
+  } else if (role === 'PARENT') {
+    const status = await checkWeeklyPaymentStatus()
+    if (!status.isPaid) throw new Error('Access is locked until the Adult Education weekly fee is paid.')
+    const enrollment = status.enrollment
+    if (!enrollment || enrollment.status !== 'ACTIVE' || !enrollment.registrationPaid) throw new Error('Active Adult Education enrollment is required.')
+    schoolId = enrollment.schoolId || schoolId
+  } else if (role === 'STUDENT' || role === 'PUPIL') {
+    if (type !== 'WEEKEND_LIVE') throw new Error('Weekend live classes are the only live sessions available for this role.')
+    const profile = await db.query.student.findFirst({ where: eq(student.userId, session.user.id) })
+    if (!profile?.schoolId) throw new Error('Your school assignment could not be verified.')
+    if (!profile.isActive || !profile.registrationPaid || profile.registrationStatus !== 'ACTIVE') throw new Error('Active student registration is required to view weekend classes.')
+    const dueAt = profile.registrationDueDate || new Date(profile.createdAt.getTime() + 120 * 24 * 60 * 60 * 1000)
+    if (dueAt.getTime() <= Date.now()) throw new Error('Renew student registration to view weekend classes.')
+    schoolId = profile.schoolId
+  } else if (!['ADMIN', 'SCHOOL_ADMIN', 'SUPER_ADMIN'].includes(role)) {
+    throw new Error('Your role cannot view these live classes.')
   }
-
-  return await db.query.adultEducationClass.findMany({
-    orderBy: [desc(adultEducationClass.createdAt)]
-  })
+  if (role !== 'SUPER_ADMIN' && !schoolId) throw new Error('Your school assignment could not be verified.')
+  if (schoolId) await assertSchoolSubscriptionCurrent(schoolId)
+  if (requestedSchoolId && role !== 'SUPER_ADMIN' && requestedSchoolId !== schoolId) throw new Error('Forbidden school scope.')
+  const scopedSchoolId = requestedSchoolId || schoolId
+  const filter = !scopedSchoolId
+    ? type ? eq(adultEducationClass.type, type) : undefined
+    : type
+    ? and(eq(adultEducationClass.type, type), eq(adultEducationClass.schoolId, scopedSchoolId))
+    : eq(adultEducationClass.schoolId, scopedSchoolId)
+  const records = await db.query.adultEducationClass.findMany({ where: filter, orderBy: [desc(adultEducationClass.scheduledAt), desc(adultEducationClass.createdAt)] })
+  return records.map((record) => ({ ...record, url: sanitizeStreamUrl(record.url) }))
 }
 
 // Appoint adult education teacher (Admin and Super Admin)
@@ -342,28 +386,63 @@ export async function createAdultClass(data: {
   url?: string
   content?: string
   dueDate?: string
+  scheduledAt?: string
+  schoolId?: string
 }) {
+  const session = await auth.getSession()
+  if (!session?.user) throw new Error('Sign in before publishing a live class.')
   const isAuthorized = await isTeacherAppointedForAdultEd()
   if (!isAuthorized) throw new Error('Unauthorized: You are not the appointed Adult Education teacher.')
+  if (!['VIDEO', 'LIVE', 'ASSIGNMENT', 'SAVED_SESSION', 'WEEKEND_LIVE'].includes(data.type)) throw new Error('Unsupported class type.')
+  const title = data.title.trim()
+  if (title.length < 3 || title.length > 160) throw new Error('Enter a class title between 3 and 160 characters.')
+  if ((data.description || '').length > 3000) throw new Error('Class description must be 3,000 characters or fewer.')
+  let classUrl: string | null = null
+  if (data.url?.trim()) {
+    let url: URL
+    try { url = new URL(data.url.trim()) } catch { throw new Error('Enter a valid HTTPS stream or meeting URL.') }
+    if (url.protocol !== 'https:' || url.username || url.password) throw new Error('Use a secure HTTPS URL without embedded credentials.')
+    classUrl = url.toString()
+  }
+  // Live classes are broadcast from the in-app camera; they do not need an external URL.
 
   let teacherId: string | null = null
-  const session = await auth.getSession()
-  if (session?.user.role !== 'ADMIN') {
+  const role = session.user.role.toUpperCase()
+  if (role === 'SUPER_ADMIN' && !await isSuperAdminUser(session.user.id) && !await isSuperAdminEmail(session.user.email)) {
+    throw new Error('Super Admin access could not be verified.')
+  }
+  if (role === 'SCHOOL_ADMIN' && !canSchoolAdminAccess(session.user.adminLevel, 'publish', 'school_settings')) {
+    throw new Error('Your school administrator role cannot publish live classes.')
+  }
+  let schoolId = session.user.schoolId || null
+  if (role === 'SUPER_ADMIN') schoolId = data.schoolId || schoolId
+  if (role === 'TEACHER') {
     const profile = await db.query.teacher.findFirst({
-      where: eq(teacher.userId, session!.user.id)
+      where: eq(teacher.userId, session.user.id)
     })
+    if (!profile?.schoolId || (schoolId && schoolId !== profile.schoolId)) throw new Error('Teacher school assignment could not be verified.')
+    schoolId = profile.schoolId
     teacherId = profile ? profile.id : null
   }
+  if (role === 'SCHOOL_ADMIN' && !schoolId) throw new Error('Your school assignment could not be verified.')
+  if (role === 'SUPER_ADMIN' && !schoolId) throw new Error('Choose a school for this live class.')
+  if (schoolId) await assertSchoolSubscriptionCurrent(schoolId)
 
   const parsedDueDate = data.dueDate ? new Date(data.dueDate) : null
+  const scheduledAt = data.scheduledAt ? new Date(data.scheduledAt) : null
+  if (scheduledAt && !Number.isFinite(scheduledAt.getTime())) throw new Error('Choose a valid session date and time.')
+  if (scheduledAt && scheduledAt.getTime() < Date.now() - 10 * 60 * 1000) throw new Error('Choose a future session start time.')
 
   const classId = randomUUID()
   await db.insert(adultEducationClass).values({
     id: classId,
-    title: data.title,
+    schoolId,
+    title,
     description: data.description || null,
     type: data.type,
-    url: data.url || null,
+    url: classUrl,
+    scheduledAt,
+    streamStatus: 'SCHEDULED',
     content: data.content || null,
     dueDate: parsedDueDate,
     teacherId,
@@ -371,6 +450,8 @@ export async function createAdultClass(data: {
   })
 
   revalidatePath('/dashboard/parent/adult-education')
+  revalidatePath('/dashboard/student/weekend-live')
+  revalidatePath('/dashboard/teacher/adult-education/live-classes')
   return { success: true }
 }
 

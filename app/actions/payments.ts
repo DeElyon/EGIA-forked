@@ -1,7 +1,7 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { payment, student, paymentReceiptUploads, user as userTable, parent as parentTable, feeStructure, studentGifts, term, paymentInstallment, schoolAdminRoles, transactionLedger } from '@/lib/db/schema'
+import { payment, student, school, paymentReceiptUploads, user as userTable, parent as parentTable, feeStructure, studentGifts, term, paymentInstallment, schoolAdminRoles, transactionLedger } from '@/lib/db/schema'
 import { eq, and, desc, sql, notInArray, inArray } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
@@ -1412,6 +1412,21 @@ export async function renewStudentRegistrationFeeAction(studentId: string) {
   const child = await db.query.student.findFirst({ where: eq(student.id, studentId) })
   if (!child) throw new Error('Student record not found.')
   await assertStudentPaymentAccess(session.user, child)
+  if (child.registrationStatus === 'WAIVED') throw new Error('This student does not have a registration renewal charge.')
+  const currentDueAt = child.registrationDueDate || new Date((child.lastRegistrationFeePaidAt || child.createdAt).getTime() + 120 * 24 * 60 * 60 * 1000)
+  if (currentDueAt.getTime() > Date.now()) throw new Error(`Registration renewal is available on ${currentDueAt.toLocaleDateString('en-NG')}.`)
+
+  if (!child.schoolId) throw new Error('The student is not attached to an active school.')
+  const schoolRecord = await db.query.school.findFirst({ where: eq(school.id, child.schoolId) })
+  if (!schoolRecord || schoolRecord.paymentStatus.toUpperCase() !== 'PAID') {
+    throw new Error('The school must pay its bi-monthly subscription before student registration can be renewed.')
+  }
+  const schoolDueAt = schoolRecord.registrationDueDate || new Date(
+    (schoolRecord.registrationPaidAt || schoolRecord.createdAt).getTime() + 60 * 24 * 60 * 60 * 1000,
+  )
+  if (schoolDueAt.getTime() <= Date.now()) {
+    throw new Error('The school bi-monthly subscription is overdue. Ask the School Admin to renew it before paying student registration.')
+  }
 
   const totalAmount = REGISTRATION_FEE + PAYSTACK_GATEWAY_FEE
   const paymentReference = `STU-RNW-${Date.now()}-${randomUUID().slice(0, 6).toUpperCase()}`

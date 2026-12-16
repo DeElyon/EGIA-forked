@@ -6,7 +6,7 @@ import { Bot, LoaderCircle, MessageCircle, Send, Sparkles, X } from 'lucide-reac
 import { toast } from 'sonner'
 import { loadLearnAiHistory, saveLearnAiHistory } from '@/lib/learn-ai-history'
 
-type Message = { role: 'user' | 'assistant'; content: string }
+type Message = { role: 'user' | 'assistant'; content: string; timestamp?: string }
 type Balance = { daily_remaining: number; paid_remaining: number; reset_at: string }
 
 const packages = [
@@ -81,7 +81,7 @@ export function FloatingLearnAiWidget() {
     const content = input.trim()
     if (!content || isSending) return
 
-    const nextMessages = [...messages, { role: 'user' as const, content }].slice(-10)
+    const nextMessages = [...messages, { role: 'user' as const, content, timestamp: new Date().toISOString() }].slice(-10)
     setMessages(nextMessages)
     setInput('')
     setError('')
@@ -103,7 +103,7 @@ export function FloatingLearnAiWidget() {
         }
         throw new Error(result.error || 'Learn AI could not answer.')
       }
-      setMessages((current) => [...current, { role: 'assistant' as const, content: result.answer }].slice(-10))
+      setMessages((current) => [...current, { role: 'assistant' as const, content: result.answer, timestamp: new Date().toISOString() }].slice(-10))
       setBalance(result)
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : 'Learn AI could not answer.'
@@ -147,13 +147,13 @@ export function FloatingLearnAiWidget() {
   if (pathname?.startsWith('/dashboard/learn-ai') || isCbtRoute) return null
 
   return (
-    <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 sm:right-6 z-[998] font-sans">
+    <div className="fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-8">
       {isOpen && (
         <section
           id="learn-ai-panel"
           role="dialog"
           aria-label="Learn AI chat"
-          className="absolute bottom-[calc(100%+0.75rem)] right-0 flex h-[min(38rem,calc(100dvh-7rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl"
+          className="absolute bottom-[calc(100%+0.75rem)] right-0 flex h-[min(38rem,calc(100dvh-15rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl lg:h-[min(38rem,calc(100dvh-7rem))]"
         >
           <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-950 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
@@ -185,11 +185,17 @@ export function FloatingLearnAiWidget() {
                 <p>Ask a school question, explore a topic, or get help planning your next lesson.</p>
               </div>
             )}
-            {messages.map((message, index) => (
-              <div key={`${message.role}-${index}`} className={`max-w-[90%] whitespace-pre-wrap rounded-xl px-3 py-2.5 text-sm leading-relaxed ${message.role === 'user' ? 'ml-auto bg-emerald-700 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
-                {message.content}
-              </div>
-            ))}
+            {messages.map((message, index) => {
+              const time = message.timestamp ? new Date(message.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''
+              return (
+                <div key={`${message.role}-${index}-${time}`} className="max-w-[90%] whitespace-pre-wrap rounded-xl px-3 py-2.5 text-sm leading-relaxed flex flex-col gap-1">
+                  <div className={`whitespace-pre-wrap ${message.role === 'user' ? 'ml-auto bg-emerald-700 text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>
+                    {message.content}
+                  </div>
+                  <span className={`text-[10px] ${message.role === 'user' ? 'ml-auto text-emerald-200/70' : 'text-slate-400/70'}`}>{time}</span>
+                </div>
+              )
+            })}
             {isSending && <div className="flex items-center gap-2 text-xs text-slate-500"><LoaderCircle className="size-4 animate-spin" aria-hidden="true" />Thinking…</div>}
             {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
             <div ref={messagesEndRef} />

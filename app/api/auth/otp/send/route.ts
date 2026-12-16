@@ -4,6 +4,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { generateOtp, storeOtp } from "@/lib/otp";
 import { sendOtpEmail } from "@/lib/mailer";
 import { cache } from "@/lib/cache";
+import { getTrustedClientIp } from "@/lib/auth/trusted-client-ip";
 
 const Schema = z.object({ email: z.string().email().max(254) });
 
@@ -14,8 +15,7 @@ export async function POST(req: NextRequest) {
   }
 
   const email = parsed.data.email.toLowerCase();
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = getTrustedClientIp(req.headers);
 
   // Cooldown: 60s between requests per email
   const cooldown = cache.ttl(`otp:cooldown:${email}`);
@@ -36,8 +36,8 @@ export async function POST(req: NextRequest) {
   }
 
   // Per-IP: 10 sends / hour
-  const ipLimit = rateLimit(`otp:ip:${ip}`, 10, 60 * 60);
-  if (!ipLimit.allowed) {
+  const ipLimit = ip ? rateLimit(`otp:ip:${ip}`, 10, 60 * 60) : null;
+  if (ipLimit && !ipLimit.allowed) {
     return NextResponse.json(
       { error: "Too many requests from this network." },
       { status: 429, headers: { "Retry-After": String(ipLimit.retryAfter) } }

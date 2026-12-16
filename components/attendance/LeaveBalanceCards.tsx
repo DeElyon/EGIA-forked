@@ -31,20 +31,21 @@ export function LeaveBalanceCards({ balances, loading }: LeaveBalanceCardsProps)
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-white">
       {balances.map(b => {
-        const typeName = b.leave_type?.name || 'Leave'
-        const allocated = b.allocated_days || 0
-        const used = b.used_days || 0
-        const pending = b.pending_days || 0
+        const bb = b as any;
+        const typeName = bb.leave_type?.name || 'Leave'
+        const allocated = bb.allocated_days || 0
+        const used = bb.used_days || 0
+        const pending = bb.pending_days || 0
         const remaining = Math.max(0, allocated - used - pending)
 
         return (
-          <div key={b.id} className="p-5 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl relative overflow-hidden space-y-3">
+          <div key={bb.id} className="p-5 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl relative overflow-hidden space-y-3">
             <div className="flex items-center justify-between">
               <span className="text-xs font-black uppercase text-white">{typeName}</span>
               <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase ${
-                b.leave_type?.is_paid ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
+                bb.leave_type?.is_paid ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'
               }`}>
-                {b.leave_type?.is_paid ? 'Paid' : 'Unpaid'}
+                {bb.leave_type?.is_paid ? 'Paid' : 'Unpaid'}
               </span>
             </div>
 

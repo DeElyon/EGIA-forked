@@ -6,8 +6,11 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Button } from '@/components/ui/button'
 import { AlertCircle, ShieldAlert, Camera, CheckCircle2, Clock, Play, AlertOctagon } from 'lucide-react'
 import { useRouter, useParams } from 'next/navigation'
-import { saveProctoredAssessmentResult, getLoggedInStudentAndQuestions, startCbtSession } from '@/app/actions/assessments'
+import { saveProctoredAssessmentResult, getLoggedInStudentAndQuestions, startCbtSession, recordCbtProctorEvent } from '@/app/actions/assessments'
 import { toast } from 'sonner'
+
+type CbtQuestion = { id: string; text: string; options: string[]; questionType: string }
+type CbtProctorLog = { timestamp: string; type: string; message: string }
 
 export default function CBTExamTakingPage() {
   const router = useRouter()
@@ -26,7 +29,7 @@ export default function CBTExamTakingPage() {
 
   // Real Database state
   const [studentId, setStudentId] = useState<string>('current-student-id')
-  const [questions, setQuestions] = useState<any[]>([])
+  const [questions, setQuestions] = useState<CbtQuestion[]>([])
   const [assessmentTitle, setAssessmentTitle] = useState<string>('CBT Assessment')
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
@@ -42,7 +45,7 @@ export default function CBTExamTakingPage() {
   const streamRef = useRef<MediaStream | null>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const recordedChunksRef = useRef<Blob[]>([])
-  const [proctorLogs, setProctorLogs] = useState<any[]>([])
+  const [proctorLogs, setProctorLogs] = useState<CbtProctorLog[]>([])
 
   // Simulated live scanning telemetry coordinates for facial alignment guideline
   const [telemetry, setTelemetry] = useState({ yaw: 0, pitch: 0, roll: 0 })
@@ -120,7 +123,7 @@ export default function CBTExamTakingPage() {
   useEffect(() => {
     return () => {
       if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
-        try { mediaRecorderRef.current.stop() } catch {}
+        try { mediaRecorderRef.current.stop() } catch { mediaRecorderRef.current = null }
       }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach(track => track.stop())
@@ -165,7 +168,7 @@ export default function CBTExamTakingPage() {
             console.log(`MediaRecorder initiated successfully with format: ${opt.mimeType}`)
             break
           }
-        } catch (e) {
+        } catch {
           // ignore and try next
         }
       }
@@ -272,6 +275,11 @@ export default function CBTExamTakingPage() {
       message
     }
     setProctorLogs(prev => [...prev, log])
+    if (examStarted && !examFinished) {
+      void recordCbtProctorEvent(assessmentId, type, message)
+        .then((result) => setWarningCount(result.warningCount))
+        .catch(() => undefined)
+    }
   }
 
   // 3. Timer Countdown

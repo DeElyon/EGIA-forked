@@ -42,36 +42,23 @@ function simulateCaseInsensitiveRoleCheck(roleInDb: string): boolean {
   return (roleInDb || '').trim().toUpperCase() === 'SUPER_ADMIN'
 }
 
-function simulateSelfHealingAuthSync(
+/**
+ * Sign-in never writes to Supabase Auth. A failed password check must fail,
+ * even for a Super Admin, otherwise knowing the allowlisted email would be
+ * enough to reset the account password and take it over.
+ */
+function simulateSignInPasswordPolicy(
   initialSignInSuccess: boolean,
-  isSuperAdmin: boolean,
-  existingInAuth: boolean,
-  createUserThrows: boolean
 ): { authenticated: boolean; syncedPassword: boolean; targetRedirect?: string } {
   if (initialSignInSuccess) {
     return { authenticated: true, syncedPassword: false, targetRedirect: '/dashboard/super-admin/overview' }
   }
 
-  if (!isSuperAdmin) {
-    return { authenticated: false, syncedPassword: false }
-  }
-
-  // Self healing triggered for Super Admin
-  if (existingInAuth) {
-    return { authenticated: true, syncedPassword: true, targetRedirect: '/dashboard/super-admin/overview' }
-  }
-
-  if (createUserThrows) {
-    // Collision fallback -> locate existing user and update password
-    return { authenticated: true, syncedPassword: true, targetRedirect: '/dashboard/super-admin/overview' }
-  }
-
-  // Brand new user created and authenticated
-  return { authenticated: true, syncedPassword: true, targetRedirect: '/dashboard/super-admin/overview' }
+  return { authenticated: false, syncedPassword: false }
 }
 
 describe('Super Admin Auth & Access Restriction Tests', () => {
-  describe('Case-Insensitive Role & Self-Healing Logic', () => {
+  describe('Case-Insensitive Role & Sign-In Password Policy', () => {
     it('correctly matches SUPER_ADMIN role regardless of casing or surrounding whitespace', () => {
       assert.equal(simulateCaseInsensitiveRoleCheck('SUPER_ADMIN'), true)
       assert.equal(simulateCaseInsensitiveRoleCheck('super_admin'), true)
@@ -80,22 +67,21 @@ describe('Super Admin Auth & Access Restriction Tests', () => {
       assert.equal(simulateCaseInsensitiveRoleCheck('SCHOOL_ADMIN'), false)
     })
 
-    it('successfully self-heals when Super Admin initial auth fails and user exists in auth', () => {
-      const res = simulateSelfHealingAuthSync(false, true, true, false)
+    it('signs in a Super Admin only when the supplied password is correct', () => {
+      const res = simulateSignInPasswordPolicy(true)
       assert.equal(res.authenticated, true)
-      assert.equal(res.syncedPassword, true)
+      assert.equal(res.syncedPassword, false)
       assert.equal(res.targetRedirect, '/dashboard/super-admin/overview')
     })
 
-    it('handles createUser collision gracefully by falling back to updateUserById', () => {
-      const res = simulateSelfHealingAuthSync(false, true, false, true)
-      assert.equal(res.authenticated, true)
-      assert.equal(res.syncedPassword, true)
-      assert.equal(res.targetRedirect, '/dashboard/super-admin/overview')
+    it('refuses to reset or create a Super Admin password when the password is wrong', () => {
+      const res = simulateSignInPasswordPolicy(false)
+      assert.equal(res.authenticated, false)
+      assert.equal(res.syncedPassword, false)
     })
 
-    it('denies self-healing for non-super-admin users when initial auth fails', () => {
-      const res = simulateSelfHealingAuthSync(false, false, false, false)
+    it('refuses to reset or create a password for non-super-admin users too', () => {
+      const res = simulateSignInPasswordPolicy(false)
       assert.equal(res.authenticated, false)
       assert.equal(res.syncedPassword, false)
     })

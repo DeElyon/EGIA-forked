@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { rateLimit } from "@/lib/rate-limit";
 import { verifyOtp } from "@/lib/otp";
+import { getTrustedClientIp } from "@/lib/auth/trusted-client-ip";
 
 const Schema = z.object({
   email: z.string().email().max(254),
@@ -17,15 +18,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = getTrustedClientIp(req.headers);
 
-  // Per-IP attempt cap
-  const ipLimit = rateLimit(`verify:ip:${ip}`, 20, 15 * 60);
-  if (!ipLimit.allowed) {
+  // Limit by identity even when the host does not provide a trusted client IP.
+  const emailLimit = rateLimit(`verify:email:${parsed.data.email.toLowerCase()}`, 10, 15 * 60);
+  const ipLimit = ip ? rateLimit(`verify:ip:${ip}`, 20, 15 * 60) : null;
+  if (!emailLimit.allowed || (ipLimit && !ipLimit.allowed)) {
+    const retryAfter = Math.max(emailLimit.retryAfter, ipLimit?.retryAfter || 0)
     return NextResponse.json(
       { error: "Too many attempts." },
-      { status: 429, headers: { "Retry-After": String(ipLimit.retryAfter) } }
+      { status: 429, headers: { "Retry-After": String(retryAfter) } }
     );
   }
 

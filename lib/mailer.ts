@@ -2,15 +2,21 @@ import nodemailer from "nodemailer";
 
 let cachedTransporter: ReturnType<typeof nodemailer.createTransport> | null = null;
 
-function emailShell(title: string, content: string, footer = 'EL Learners App · Official Notification') {
+export function emailShell(title: string, content: string, footer = 'EL Learners App · Official Notification') {
+  const appLogo = absoluteImageUrl('/app-logo.png', '/logo.svg')
   return `<!doctype html><html><body style="margin:0;background:#f1f5f9;color:#0f172a;font-family:Arial,Helvetica,sans-serif">
   <div style="display:none;max-height:0;overflow:hidden">${escapeHtml(title)}</div>
   <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f1f5f9;padding:32px 12px"><tr><td align="center">
     <table role="presentation" width="600" cellspacing="0" cellpadding="0" style="max-width:600px;width:100%;background:#fff;border:1px solid #dbe3ee;border-radius:14px;overflow:hidden">
-      <tr><td style="background:#102b4e;padding:22px 30px;color:#fff"><div style="font-size:20px;font-weight:700;letter-spacing:.2px">EL Learners</div><div style="font-size:12px;color:#cbd8e8;margin-top:4px">Empowering Academic Excellence</div></td></tr>
-      <tr><td style="padding:30px">${content}</td></tr>
-      <tr><td style="padding:17px 30px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px;line-height:1.5">${escapeHtml(footer)}<br>For assistance, contact your school administrator.</td></tr>
-    </table><div style="color:#94a3b8;font-size:10px;padding:14px">This is an official account notification from EL Learners.</div>
+      <tr><td style="background:#102b4e;padding:20px 30px;color:#fff">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0"><tr>
+          <td width="52" valign="middle"><img src="${appLogo}" alt="EL Learners" width="48" height="48" style="display:block;border-radius:10px;object-fit:contain"></td>
+          <td style="padding-left:12px" valign="middle"><div style="font-size:20px;font-weight:700;letter-spacing:.2px;color:#fff">EL Learners</div><div style="font-size:12px;color:#cbd8e8;margin-top:4px">Empowering Academic Excellence</div></td>
+        </tr></table>
+      </td></tr>
+      <tr><td style="padding:32px 30px">${content}</td></tr>
+      <tr><td style="padding:18px 30px;background:#f8fafc;border-top:1px solid #e2e8f0;color:#64748b;font-size:11px;line-height:1.65">${escapeHtml(footer)}<br>For assistance, contact your school administrator or the EL Learners support team.</td></tr>
+    </table><div style="color:#94a3b8;font-size:10px;padding:14px;text-align:center">This is an official account notification from EL Learners.</div>
   </td></tr></table></body></html>`
 }
 
@@ -60,6 +66,41 @@ export async function sendOtpEmail(to: string, otp: string) {
   });
 }
 
+export async function sendWalletLockSecurityEmail(params: { to: string; name: string; token: string }) {
+  const sender = process.env.GMAIL_USER
+  if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
+  const lockUrl = `${getPublicSiteUrl()}/lock-wallet?token=${encodeURIComponent(params.token)}`
+  const safeName = escapeHtml(params.name)
+  await getTransporter().sendMail({
+    from: `"EL Learners App" <${sender}>`,
+    to: params.to,
+    subject: '⚠️ Security Alert: 3 Failed Withdrawal Attempts',
+    text: `Hello ${params.name}, we detected 3 failed attempts to withdraw funds from your EL LEARNERS wallet. Withdrawals are locked for 15 minutes. If this was not you, lock your wallet immediately: ${lockUrl}.`,
+    html: emailShell('Wallet security alert', `<h1 style="font-size:22px;line-height:1.3;margin:0 0 14px;color:#991b1b">Security Alert: 3 Failed Withdrawal Attempts</h1>
+      <p style="font-size:15px;line-height:1.6;color:#334155">Hello ${safeName},</p>
+      <p style="font-size:15px;line-height:1.6;color:#334155">We detected 3 failed attempts to withdraw funds from your EL LEARNERS wallet. As a security measure, withdrawals have been locked for 15 minutes.</p>
+      <p style="font-size:15px;line-height:1.6;color:#334155">Are you the one trying to withdraw? If not, lock your wallet immediately to prevent unauthorized access.</p>
+      <p style="margin:24px 0"><a href="${escapeHtml(lockUrl)}" style="display:inline-block;background:#b91c1c;color:#fff;text-decoration:none;padding:13px 20px;border-radius:8px;font-weight:700">Lock My Wallet Now</a></p>
+      <p style="font-size:13px;line-height:1.6;color:#475569">If this was you, please try again after 15 minutes or reset your PIN.</p>`),
+  })
+}
+
+export async function sendWalletEventEmail(params: { to: string; name: string; subject: string; message: string }) {
+  const sender = process.env.GMAIL_USER
+  if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
+  const name = escapeHtml(params.name)
+  const message = escapeHtml(params.message)
+  await getTransporter().sendMail({
+    from: `"EL Learners App" <${sender}>`,
+    to: params.to,
+    subject: params.subject,
+    text: `Hello ${params.name}, ${params.message}`,
+    html: emailShell(params.subject, `<h1 style="font-size:22px;line-height:1.3;margin:0 0 14px;color:#102b4e">${escapeHtml(params.subject)}</h1>
+      <p style="font-size:15px;line-height:1.6;color:#334155">Hello ${name},</p>
+      <p style="font-size:15px;line-height:1.6;color:#334155">${message}</p>`),
+  })
+}
+
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => ({
     '&': '&amp;',
@@ -105,6 +146,7 @@ export async function sendSchoolAccountEmail(params: {
   const schoolLogo = absoluteImageUrl(params.schoolLogoUrl, '/logo.svg')
   const appLogo = absoluteImageUrl('/app-logo.png', '/logo.svg')
   const signInUrl = `${baseUrl}/sign-in`
+  const changePasswordUrl = `${baseUrl}/auth/change-password`
   const credentialBlock = params.temporaryPassword
     ? `<div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:18px;margin:20px 0">
         <p style="margin:0 0 8px;color:#1e3a8a;font-size:13px;font-weight:700">Temporary password</p>
@@ -128,6 +170,7 @@ export async function sendSchoolAccountEmail(params: {
       ${identifier}
       ${credentialBlock}
       <p style="margin:22px 0"><a href="${escapeHtml(signInUrl)}" style="display:inline-block;background:#1d4ed8;color:#fff;text-decoration:none;padding:13px 20px;border-radius:10px;font-weight:700">Sign in to EL Learners</a></p>
+      ${params.temporaryPassword ? `<p style="font-size:13px;line-height:1.6;color:#475569">After signing in, <a href="${escapeHtml(changePasswordUrl)}">change your temporary password</a> to activate your account.</p>` : ''}
       <p style="font-size:12px;line-height:1.6;color:#64748b">If you did not expect this message, contact your school administrator. Never share your password or verification codes.</p>
     `, `EL Learners App · ${schoolName}`)
 
@@ -137,6 +180,19 @@ export async function sendSchoolAccountEmail(params: {
     subject: params.approved ? `${params.schoolName} registration approved` : `${params.schoolName} account details`,
     text: `${params.approved ? `Your school registration for ${params.schoolName} has been approved.` : `Your ${params.role} account at ${params.schoolName} is ready.`}${params.temporaryPassword ? ` Temporary password: ${params.temporaryPassword}. You must change it when you first sign in.` : ''}${params.accountIdentifier ? ` Account ID: ${params.accountIdentifier}.` : ''} Sign in at ${signInUrl}.`,
     html,
+  })
+}
+
+export async function sendPasswordChangedEmail(params: { to: string; name: string }) {
+  const sender = process.env.GMAIL_USER
+  if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
+  const name = escapeHtml(params.name)
+  await getTransporter().sendMail({
+    from: `"EL Learners App" <${sender}>`,
+    to: params.to,
+    subject: 'Your EL Learners password was changed',
+    text: `Hello ${params.name}, your EL Learners password was changed successfully. If this was not you, reset your password immediately.`,
+    html: emailShell('Password changed', `<h1 style="font-size:22px;color:#102b4e;margin:0 0 16px">Your password was changed</h1><p style="font-size:15px;line-height:1.6;color:#334155">Hello ${name},</p><p style="font-size:15px;line-height:1.6;color:#334155">Your EL Learners password was changed successfully. If this was not you, reset your password immediately.</p>`),
   })
 }
 

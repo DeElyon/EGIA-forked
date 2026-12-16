@@ -4,22 +4,40 @@ import { invitations, user as userTable, userRole, teacher, parent, student } fr
 import { eq, and } from 'drizzle-orm'
 import { randomUUID, createHash } from 'crypto'
 import { generateAdmissionNumber, generateStaffId } from '@/lib/id'
+import { rateLimit } from '@/lib/rate-limit'
+import { isAllowedInvitationRole, validateRegistrationPassword } from '@/lib/auth/portal-role-policy'
+import { getTrustedClientIp } from '@/lib/auth/trusted-client-ip'
 
 function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken.trim()).digest('hex')
 }
 
+function cleanName(value: unknown, fallback: string) {
+  const text = typeof value === 'string' ? value.trim().slice(0, 80) : ''
+  return text || fallback
+}
+
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json()
-    const { token, password, name, firstName, lastName, gender } = body
+    const body = await req.json().catch(() => null)
+    if (!body || typeof body !== 'object') {
+      return NextResponse.json({ error: 'Invalid request.' }, { status: 400 })
+    }
+    const { token, password, name, firstName, lastName, gender } = body as Record<string, unknown>
 
-    if (!token || !password) {
-      return NextResponse.json({ error: 'Token and password are required.' }, { status: 400 })
+    if (typeof token !== 'string' || !token.trim() || token.length > 256) {
+      return NextResponse.json({ error: 'A valid invitation token is required.' }, { status: 400 })
+    }
+    const passwordError = validateRegistrationPassword(password)
+    if (passwordError) {
+      return NextResponse.json({ error: passwordError }, { status: 400 })
     }
 
-    if (typeof password !== 'string' || password.length < 8) {
-      return NextResponse.json({ error: 'Password must be at least 8 characters long.' }, { status: 400 })
+    const ip = getTrustedClientIp(req.headers)
+    const ipLimit = ip ? rateLimit(`invite-accept:ip:${ip}`, 10, 15 * 60) : null
+    const tokenLimit = rateLimit(`invite-accept:token:${hashToken(token).slice(0, 32)}`, 8, 15 * 60)
+    if ((ipLimit && !ipLimit.allowed) || !tokenLimit.allowed) {
+      return NextResponse.json({ error: 'Too many attempts. Please wait and try again.' }, { status: 429 })
     }
 
     const hashedToken = hashToken(token)
@@ -58,7 +76,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'This invitation is missing a valid verified email address.' }, { status: 400 })
     }
 
-    const userRoleType = invitation.role || 'TEACHER'
+    // Only roles that can legitimately be invited may be granted. Anything else
+    // (including ADMIN/SUPER_ADMIN) is rejected outright.
+    const requestedRole = String(invitation.role || 'TEACHER').toUpperCase()
+    if (!isAllowedInvitationRole(requestedRole)) {
+      return NextResponse.json({ error: 'This invitation contains an invalid role.' }, { status: 400 })
+    }
+    const userRoleType = requestedRole
+    const displayName = cleanName(name, `${cleanName(firstName, 'Invited')} ${cleanName(lastName, 'User')}`)
+    const secret = password as string
     let userId = randomUUID() as `${string}-${string}-${string}-${string}-${string}`
 
     const secretKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
@@ -75,10 +101,10 @@ export async function POST(req: NextRequest) {
       const authRes = await adminClient.auth.admin.createUser({
         id: userId,
         email,
-        password,
+        password: secret,
         email_confirm: true,
         user_metadata: {
-          full_name: name || `${firstName || 'Invited'} ${lastName || 'User'}`,
+          full_name: displayName,
           role: userRoleType,
           school_id: invitation.schoolId,
         },
@@ -108,7 +134,7 @@ export async function POST(req: NextRequest) {
       await tx.insert(userTable).values({
         id: userId,
         email,
-        name: name || `${firstName || 'Invited'} ${lastName || 'User'}`,
+        name: displayName,
         schoolId: invitation.schoolId,
         createdAt: now,
         updatedAt: now,
@@ -128,9 +154,9 @@ export async function POST(req: NextRequest) {
           id: randomUUID(),
           userId,
           schoolId: invitation.schoolId,
-          firstName: firstName || 'Teacher',
-          lastName: lastName || 'Staff',
-          gender: gender || 'Male',
+          firstName: cleanName(firstName, 'Teacher'),
+          lastName: cleanName(lastName, 'Staff'),
+          gender: gender === 'Female' ? 'Female' : 'Male',
           staffCode: generateStaffId(),
           status: 'ACTIVE'
         } as any)
@@ -139,9 +165,9 @@ export async function POST(req: NextRequest) {
           id: randomUUID(),
           userId,
           schoolId: invitation.schoolId,
-          firstName: firstName || 'Parent',
-          lastName: lastName || 'Guardian',
-          gender: gender || 'Male',
+          firstName: cleanName(firstName, 'Parent'),
+          lastName: cleanName(lastName, 'Guardian'),
+          gender: gender === 'Female' ? 'Female' : 'Male',
           phoneNumber: invitation.phone || null
         } as any)
       } else if (userRoleType === 'STUDENT') {
@@ -149,9 +175,9 @@ export async function POST(req: NextRequest) {
           id: randomUUID(),
           userId,
           schoolId: invitation.schoolId,
-          firstName: firstName || 'Student',
-          lastName: lastName || 'Pupil',
-          gender: gender || 'Male',
+          firstName: cleanName(firstName, 'Student'),
+          lastName: cleanName(lastName, 'Pupil'),
+          gender: gender === 'Female' ? 'Female' : 'Male',
           class: 'JSS1',
           admissionNumber: generateAdmissionNumber('JSS1'),
           registrationStatus: 'ACTIVE'

@@ -116,43 +116,46 @@ export default function TeacherLeavePage() {
                   </td>
                 </tr>
               ) : (
-                filteredRequests.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-800/40 transition">
-                    <td className="py-4 px-6 font-bold text-white">
-                      <p className="text-teal-400 font-bold">{r.leave_type?.name || 'Leave'}</p>
-                      <p className="text-[10px] text-slate-400">{r.is_paid ? 'Paid' : 'Unpaid'}</p>
-                    </td>
-                    <td className="py-4 px-4 text-slate-300 font-bold">
-                      <p>{r.start_date} to {r.end_date}</p>
-                      <p className="text-[10px] text-slate-400">{r.total_days} Work Days</p>
-                    </td>
-                    <td className="py-4 px-4 text-slate-300 font-sans max-w-xs truncate">
-                      {r.reason}
-                    </td>
-                    <td className="py-4 px-4">{getStatusBadge(r.status)}</td>
-                    <td className="py-4 px-4 text-slate-400 font-sans">
-                      {r.status === 'REJECTED' ? (
-                        <span className="text-red-400">{r.rejection_reason || 'Rejected'}</span>
-                      ) : (
-                        <span>{r.admin_comment || '-'}</span>
-                      )}
-                    </td>
-                    <td className="py-4 px-6 text-right">
-                      {r.attachment_url ? (
-                        <a
-                          href={r.attachment_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-blue-400 hover:underline text-xs font-bold"
-                        >
-                          <FileText className="w-3.5 h-3.5" /> View <ExternalLink className="w-3 h-3" />
-                        </a>
-                      ) : (
-                        <span className="text-slate-600">-</span>
-                      )}
-                    </td>
-                  </tr>
-                ))
+                filteredRequests.map((r) => {
+                  const rr = r as any;
+                  return (
+                    <tr key={rr.id} className="hover:bg-slate-800/40 transition">
+                      <td className="py-4 px-6 font-bold text-white">
+                        <p className="text-teal-400 font-bold">{rr.leave_type?.name || 'Leave'}</p>
+                        <p className="text-[10px] text-slate-400">{rr.is_paid ? 'Paid' : 'Unpaid'}</p>
+                      </td>
+                      <td className="py-4 px-4 text-slate-300 font-bold">
+                        <p>{rr.start_date} to {rr.end_date}</p>
+                        <p className="text-[10px] text-slate-400">{rr.total_days} Work Days</p>
+                      </td>
+                      <td className="py-4 px-4 text-slate-300 font-sans max-w-xs truncate">
+                        {rr.reason}
+                      </td>
+                      <td className="py-4 px-4">{getStatusBadge(rr.status)}</td>
+                      <td className="py-4 px-4 text-slate-400 font-sans">
+                        {rr.status === 'REJECTED' ? (
+                          <span className="text-red-400">{rr.rejection_reason || 'Rejected'}</span>
+                        ) : (
+                          <span>{rr.admin_comment || '-'}</span>
+                        )}
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        {rr.attachment_url ? (
+                          <a
+                            href={rr.attachment_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-blue-400 hover:underline text-xs font-bold"
+                          >
+                            <FileText className="w-3.5 h-3.5" /> View <ExternalLink className="w-3 h-3" />
+                          </a>
+                        ) : (
+                          <span className="text-slate-600">-</span>
+                        )}
+                      </td>
+                    </tr>
+                  )
+                })
               )}
             </tbody>
           </table>
