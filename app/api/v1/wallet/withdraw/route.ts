@@ -9,6 +9,7 @@ import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
 import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { decryptWalletAccountNumber } from '@/lib/wallet/account-encryption'
 import { disburseKorapayPayout, KorapayPayoutError } from '@/lib/payouts/korapay'
+import { finalizePendingWalletTransfer } from '@/lib/wallet/finalize-transfer'
 
 const schema = z.object({
   amount: z.number().int().min(1).max(100_000_000),
@@ -18,29 +19,6 @@ const schema = z.object({
 const PROCESSING_FEE = 30
 const MINIMUM_WITHDRAWAL = 1000
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
-
-async function refundFailedTransfer(walletId: string, reference: string, total: number) {
-  await db.transaction(async (tx) => {
-    await tx.execute(sql`SELECT id FROM public.wallet_account WHERE id = ${walletId} FOR UPDATE`)
-    const [failed] = await tx.update(walletTransaction)
-      .set({ status: 'FAILED', updatedAt: new Date() })
-      .where(and(
-        eq(walletTransaction.reference, reference),
-        eq(walletTransaction.status, 'PENDING'),
-      ))
-      .returning({ id: walletTransaction.id })
-    // A webhook or the reconciliation job may have finalized the payout while
-    // the transfer request was in flight. Refund only when this call wins the
-    // pending -> failed transition, so concurrent finalizers cannot double-credit.
-    if (!failed) return
-    await tx.update(walletAccount)
-      .set({
-        balance: sql`${walletAccount.balance} + ${total.toFixed(2)}`,
-        updatedAt: new Date(),
-      })
-      .where(eq(walletAccount.id, walletId))
-  })
-}
 
 export async function POST(request: Request) {
   if (!hasSameOrigin(request)) {
@@ -219,7 +197,12 @@ export async function POST(request: Request) {
         narration: `EL Learners wallet withdrawal (${context.role})`,
       })
       if (result.status === 'failed') {
-        await refundFailedTransfer(wallet.id, reference, total)
+        await finalizePendingWalletTransfer({
+          reference,
+          status: 'failed',
+          amount,
+          currency: 'NGN',
+        })
         return NextResponse.json({ error: 'Korapay declined the payout; wallet funds were restored.' }, { status: 502 })
       }
       payoutStatus = result.status === 'success' ? 'SUCCESS' : 'PENDING'
@@ -253,7 +236,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: error.message }, { status: 503 })
       }
       if (error instanceof KorapayPayoutError && error.outcome === 'REJECTED') {
-        await refundFailedTransfer(wallet.id, reference, total)
+        await finalizePendingWalletTransfer({
+          reference,
+          status: 'failed',
+          amount,
+          currency: 'NGN',
+        })
         return NextResponse.json({ error: error.message || 'Payout could not be completed; wallet funds were restored.' }, { status: 502 })
       }
       console.error('Korapay wallet transfer outcome is uncertain; funds remain reserved for reconciliation.', error)

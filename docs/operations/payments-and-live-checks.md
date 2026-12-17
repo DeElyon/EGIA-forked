@@ -25,6 +25,13 @@
 4. Confirm transaction initialization sends callback URLs on the canonical deployment origin; redirects to a different origin are rejected.
 5. Apply `202612070001_platform_bill_purchases.sql` before enabling role bill purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
 
+## Korapay dashboard setup
+
+1. Set the payout webhook URL to `https://goodnews-app-mu.vercel.app/api/webhooks/korapay`.
+2. Configure the payout webhook for `transfer.success` and `transfer.failed`.
+3. Use the same `KORAPAY_SECRET_KEY` in the dashboard API configuration and deployment secret store. The webhook verifies `x-korapay-signature` with HMAC SHA256 over the JSON `data` object.
+4. Apply `202612170001_korapay_payouts.sql` before enabling Korapay payouts.
+
 ## Supabase setup
 
 1. Apply the SQL migrations in `supabase/migrations/`, including `202611080001_learn_ai_tokens.sql`, before enabling Learn AI purchases.

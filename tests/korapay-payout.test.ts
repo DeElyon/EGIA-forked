@@ -6,6 +6,8 @@ import {
   korapayApiUrl,
   verifyKorapayPayout,
 } from '../lib/payouts/korapay'
+import { validKorapayWebhookSignature, validateKorapayWebhook } from '../lib/payouts/korapay-webhook'
+import { createHmac } from 'node:crypto'
 
 async function withKorapayConfig(run: () => Promise<void>) {
   const previousSecret = process.env.KORAPAY_SECRET_KEY
@@ -143,6 +145,42 @@ test('Korapay verification reads a successful payout status', async () => {
       assert.equal(result.reference, 'withdrawal-123')
     } finally {
       globalThis.fetch = previousFetch
+    }
+  })
+
+  test('Korapay webhook signature validates only the data object', () => {
+    const data = {
+      reference: 'withdrawal-123',
+      status: 'success',
+      amount: 1000,
+      currency: 'NGN',
+    }
+    const signature = createHmac('sha256', 'test-secret')
+      .update(JSON.stringify(data))
+      .digest('hex')
+    assert.equal(validKorapayWebhookSignature(data, signature, 'test-secret'), true)
+    assert.equal(validKorapayWebhookSignature({ ...data, amount: 1001 }, signature, 'test-secret'), false)
+  })
+
+  test('Korapay webhook validation rejects an invalid signature', () => {
+    const previousSecret = process.env.KORAPAY_SECRET_KEY
+    process.env.KORAPAY_SECRET_KEY = 'test-secret'
+    try {
+      const data = {
+        reference: 'withdrawal-123',
+        status: 'success',
+        amount: 1000,
+        currency: 'NGN',
+      }
+      const body = JSON.stringify({ event: 'transfer.success', data })
+      const signature = createHmac('sha256', 'test-secret')
+        .update(JSON.stringify(data))
+        .digest('hex')
+      const result = validateKorapayWebhook(body, `${signature.slice(0, -1)}0`)
+      assert.equal(result.success, false)
+    } finally {
+      if (previousSecret === undefined) delete process.env.KORAPAY_SECRET_KEY
+      else process.env.KORAPAY_SECRET_KEY = previousSecret
     }
   })
 })
