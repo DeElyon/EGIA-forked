@@ -97,7 +97,7 @@ export default function SchoolRegistrationPage() {
   // Application / Checkout state
   const [appState, setAppState] = useState<SchoolApplicationState | null>(null)
   const [documentType, setDocumentType] = useState('ELECTRICITY_BILL')
-  const [documentUrl, setDocumentTypeUrl] = useState('')
+  const [documentUrl, setDocumentUrl] = useState('')
   const [uploadingDoc, setUploadingDoc] = useState(false)
 
   // Logo Re-upload Modal State
@@ -119,23 +119,27 @@ export default function SchoolRegistrationPage() {
     window.history.replaceState({}, '', '/school-registration')
     let active = true
     void (async () => {
-      const result = await getSchoolRegistrationByPaymentReferenceAction(reference)
-      if (!active || !result.success || !result.application) return
-      const application = result.application
-      setAppState(application)
-      if (application.paymentStatus === 'SUCCESS') {
+      try {
+        const result = await getSchoolRegistrationByPaymentReferenceAction(reference)
+        if (!active || !result.success || !result.application) return
+        const application = result.application
+        setAppState(application)
+        if (application.paymentStatus === 'SUCCESS') {
+          setShowPaymentSuccessModal(true)
+          return
+        }
+        const verification = await confirmSchoolPaymentAction(reference)
+        if (!active || !verification.success) return
+        setAppState((current) => current ? ({
+          ...current,
+          paymentStatus: 'SUCCESS',
+          documentVerificationStatus: verification.documentVerificationStatus || current.documentVerificationStatus,
+          approvalStatus: verification.approvalStatus || current.approvalStatus,
+        }) : current)
         setShowPaymentSuccessModal(true)
-        return
+      } catch {
+        if (active) setErrorMessage('Payment status could not be confirmed. Use “Refresh Application Status” to try again.')
       }
-      const verification = await confirmSchoolPaymentAction(reference)
-      if (!active || !verification.success) return
-      setAppState((current) => current ? ({
-        ...current,
-        paymentStatus: 'SUCCESS',
-        documentVerificationStatus: verification.documentVerificationStatus || current.documentVerificationStatus,
-        approvalStatus: verification.approvalStatus || current.approvalStatus,
-      }) : current)
-      setShowPaymentSuccessModal(true)
     })()
     return () => { active = false }
   }, [])
@@ -220,53 +224,67 @@ export default function SchoolRegistrationPage() {
     if (!appState?.paymentReference) return
     setLoading(true)
     setErrorMessage('')
-    const confirmRes = await confirmSchoolPaymentAction(appState.paymentReference)
-    if (confirmRes.success) {
-      setAppState((prev) => prev ? ({
-        ...prev,
-        paymentStatus: 'SUCCESS',
-        documentVerificationStatus: confirmRes.documentVerificationStatus || prev.documentVerificationStatus,
-        approvalStatus: confirmRes.approvalStatus || prev.approvalStatus,
-      }) : prev)
-      setShowPaymentSuccessModal(true)
-      setSuccessMessage('Payment verified. Continue to send your verification code.')
-    } else {
-      setErrorMessage(confirmRes.error || 'Payment confirmation failed.')
+    try {
+      const confirmRes = await confirmSchoolPaymentAction(appState.paymentReference)
+      if (confirmRes.success) {
+        setAppState((prev) => prev ? ({
+          ...prev,
+          paymentStatus: 'SUCCESS',
+          documentVerificationStatus: confirmRes.documentVerificationStatus || prev.documentVerificationStatus,
+          approvalStatus: confirmRes.approvalStatus || prev.approvalStatus,
+        }) : prev)
+        setShowPaymentSuccessModal(true)
+        setSuccessMessage('Payment verified. Continue to send your verification code.')
+      } else {
+        setErrorMessage(confirmRes.error || 'Payment confirmation failed.')
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Payment confirmation failed. Please try again.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   const handleContinueToOtp = async () => {
     if (!appState?.applicationId) return
     setLoading(true)
     setOtpError('')
-    const result = await sendSchoolRegistrationPaymentOtpAction(appState.applicationId)
-    setLoading(false)
-    if (!result.success) {
-      setOtpError(result.error || 'The verification code could not be delivered. Please try again.')
-      return
+    try {
+      const result = await sendSchoolRegistrationPaymentOtpAction(appState.applicationId)
+      if (!result.success) {
+        setOtpError(result.error || 'The verification code could not be delivered. Please try again.')
+        return
+      }
+      setShowPaymentSuccessModal(false)
+      setShowOtpStep(true)
+      setSuccessMessage('A verification code was sent to your email and registered device when available.')
+    } catch (error) {
+      setOtpError(error instanceof Error ? error.message : 'The verification code could not be delivered. Please try again.')
+    } finally {
+      setLoading(false)
     }
-    setShowPaymentSuccessModal(false)
-    setShowOtpStep(true)
-    setSuccessMessage('A verification code was sent to your email and registered device when available.')
   }
 
   useEffect(() => {
     if (!appState?.applicationId) return
     let active = true
     const refreshStatus = async () => {
-      const statusRes = await getSchoolApplicationStatusAction(appState.applicationId!)
-      if (!active || !statusRes.success || !statusRes.application) return
-      if (appState.paymentStatus !== 'SUCCESS' && statusRes.application.paymentStatus === 'SUCCESS') {
-        setShowPaymentSuccessModal(true)
+      try {
+        const statusRes = await getSchoolApplicationStatusAction(appState.applicationId!)
+        if (!active || !statusRes.success || !statusRes.application) return
+        if (appState.paymentStatus !== 'SUCCESS' && statusRes.application.paymentStatus === 'SUCCESS') {
+          setShowPaymentSuccessModal(true)
+        }
+        setAppState((previous) => previous ? ({
+          ...previous,
+          paymentStatus: statusRes.application!.paymentStatus,
+          documentVerificationStatus: statusRes.application!.documentVerificationStatus,
+          approvalStatus: statusRes.application!.approvalStatus,
+          rejectionReason: statusRes.application!.rejectionReason,
+        }) : previous)
+      } catch (error) {
+        console.warn('School registration status refresh failed.', error)
       }
-      setAppState((previous) => previous ? ({
-        ...previous,
-        paymentStatus: statusRes.application!.paymentStatus,
-        documentVerificationStatus: statusRes.application!.documentVerificationStatus,
-        approvalStatus: statusRes.application!.approvalStatus,
-        rejectionReason: statusRes.application!.rejectionReason,
-      }) : previous)
     }
     const timer = window.setInterval(() => void refreshStatus(), 4000)
     return () => { active = false; window.clearInterval(timer) }
@@ -276,14 +294,19 @@ export default function SchoolRegistrationPage() {
     if (!appState?.applicationId) return
     setLoading(true)
     setErrorMessage('')
-    const result = await retrySchoolRegistrationPaymentAction(appState.applicationId)
-    if (result.success) {
-      setAppState((prev) => prev ? ({ ...prev, paymentReference: result.paymentReference, checkoutUrl: result.checkoutUrl }) : prev)
-      setSuccessMessage('Secure payment is ready. Complete payment to continue.')
-    } else {
-      setErrorMessage(result.error || 'Payment could not be started.')
+    try {
+      const result = await retrySchoolRegistrationPaymentAction(appState.applicationId)
+      if (result.success) {
+        setAppState((prev) => prev ? ({ ...prev, paymentReference: result.paymentReference, checkoutUrl: result.checkoutUrl }) : prev)
+        setSuccessMessage('Secure payment is ready. Complete payment to continue.')
+      } else {
+        setErrorMessage(result.error || 'Payment could not be started.')
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Payment could not be started.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   const handleVerifyOtp = async (e: React.FormEvent) => {
@@ -320,45 +343,58 @@ export default function SchoolRegistrationPage() {
     setErrorMessage('')
     setSuccessMessage('')
 
-    const res = await uploadApplicationProofOfAddressAction(
-      appState.applicationId,
-      documentUrl
-    )
+    try {
+      const res = await uploadApplicationProofOfAddressAction(
+        appState.applicationId,
+        documentUrl
+      )
 
-    if (res.success) {
-      setAppState((prev) => prev ? ({
-        ...prev,
-        documentVerificationStatus: 'PENDING',
-      }) : prev)
-      setSuccessMessage('Proof of address document submitted successfully! Application is now under Super-Admin review.')
-    } else {
-      setErrorMessage(res.error || 'Document submission failed.')
+      if (res.success) {
+        setAppState((prev) => prev ? ({
+          ...prev,
+          documentVerificationStatus: 'PENDING',
+        }) : prev)
+        setSuccessMessage('Proof of address document submitted successfully! Application is now under Super-Admin review.')
+      } else {
+        setErrorMessage(res.error || 'Document submission failed.')
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Document submission failed. Please try again.')
+    } finally {
+      setUploadingDoc(false)
     }
-    setUploadingDoc(false)
   }
 
   const handleCheckStatus = async () => {
     if (!appState?.applicationId) return
     setLoading(true)
-    const statusRes = await getSchoolApplicationStatusAction(appState.applicationId)
-    if (statusRes.success && statusRes.application) {
-      setAppState((prev) => prev ? ({
-        ...prev,
-        paymentStatus: statusRes.application.paymentStatus,
-        documentVerificationStatus: statusRes.application.documentVerificationStatus,
-        approvalStatus: statusRes.application.approvalStatus,
-        rejectionReason: statusRes.application.rejectionReason,
-      }) : prev)
+    try {
+      const statusRes = await getSchoolApplicationStatusAction(appState.applicationId)
+      if (statusRes.success && statusRes.application) {
+        setAppState((prev) => prev ? ({
+          ...prev,
+          paymentStatus: statusRes.application.paymentStatus,
+          documentVerificationStatus: statusRes.application.documentVerificationStatus,
+          approvalStatus: statusRes.application.approvalStatus,
+          rejectionReason: statusRes.application.rejectionReason,
+        }) : prev)
+      } else {
+        setErrorMessage(statusRes.error || 'Application status could not be refreshed.')
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : 'Application status could not be refreshed.')
+    } finally {
+      setLoading(false)
     }
-    setLoading(false)
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden perspective-[1200px]">
+    <div className="min-h-screen bg-slate-950/80 text-white flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden perspective-[1200px]">
       {/* 3D Dynamic Background Lights */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-blue-600/20 rounded-full blur-3xl animate-pulse"></div>
         <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-emerald-600/20 rounded-full blur-3xl animate-pulse"></div>
+        <div className="absolute top-1/3 right-1/4 w-96 h-96 bg-rose-600/15 rounded-full blur-3xl animate-pulse [animation-delay:-2s]"></div>
       </div>
 
       <header className="relative mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 border-b border-slate-800 py-4 z-10">
@@ -592,7 +628,7 @@ export default function SchoolRegistrationPage() {
                     required
                     placeholder="https://.../electricity-bill.pdf"
                     value={documentUrl}
-                    onChange={e => setDocumentTypeUrl(e.target.value)}
+                    onChange={e => setDocumentUrl(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-800 rounded-xl px-4 py-3 text-xs font-bold text-white focus:outline-none focus:border-blue-500"
                   />
                 </div>

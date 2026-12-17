@@ -241,17 +241,104 @@
 }
 
 .sidebar-surface {
-  background-color: #fff;
+  background-color: rgb(255 255 255 / 88%);
+  backdrop-filter: blur(24px);
+}
+
+.dark .sidebar-surface {
+  background-color: rgb(12 20 35 / 91%);
+  border-color: rgb(148 163 184 / 22%);
+}
+
+.dark .sidebar-surface .text-slate-950,
+.dark .sidebar-surface .text-slate-800,
+.dark .sidebar-surface .text-slate-700 {
+  color: rgb(226 232 240);
+}
+
+.dark .sidebar-surface .text-slate-600,
+.dark .sidebar-surface .text-slate-500 {
+  color: rgb(148 163 184);
+}
+
+.dark .sidebar-surface .hover\\:bg-white\\/70:hover,
+.dark .sidebar-surface .hover\\:bg-white\\/80:hover {
+  background-color: rgb(30 41 59 / 80%);
+}
+
+.dark .sidebar-surface .border-slate-200 {
+  border-color: rgb(148 163 184 / 22%);
+}
+
+.app-wave-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 8% 16%, rgb(59 130 246 / 13%), transparent 43%),
+    radial-gradient(ellipse at 84% 32%, rgb(16 185 129 / 12%), transparent 42%),
+    radial-gradient(ellipse at 48% 96%, rgb(244 63 94 / 10%), transparent 46%);
+}
+
+body > :not(.app-wave-backdrop) {
+  position: relative;
+  z-index: 1;
+}
+
+.dark .app-wave-backdrop {
+  background:
+    radial-gradient(ellipse at 8% 16%, rgb(59 130 246 / 21%), transparent 43%),
+    radial-gradient(ellipse at 84% 32%, rgb(16 185 129 / 17%), transparent 42%),
+    radial-gradient(ellipse at 48% 96%, rgb(244 63 94 / 16%), transparent 46%);
+}
+
+.app-wave {
+  position: absolute;
+  width: min(80vw, 950px);
+  height: min(48vw, 520px);
+  border-radius: 48%;
+  filter: blur(65px);
+  opacity: .42;
+  animation: app-wave-drift 25s ease-in-out infinite alternate;
+}
+
+.app-wave-blue {
+  top: -18%;
+  left: -22%;
+  background: radial-gradient(ellipse, rgb(59 130 246 / 31%), transparent 68%);
+}
+
+.app-wave-green {
+  top: 24%;
+  right: -28%;
+  background: radial-gradient(ellipse, rgb(16 185 129 / 28%), transparent 68%);
+  animation-delay: -9s;
+  animation-duration: 31s;
+}
+
+.app-wave-red {
+  bottom: -30%;
+  left: 14%;
+  background: radial-gradient(ellipse, rgb(244 63 94 / 25%), transparent 68%);
+  animation-delay: -17s;
+  animation-duration: 34s;
+}
+
+@keyframes app-wave-drift {
+  from { transform: translate3d(-3%, -2%, 0) rotate(-7deg) scale(.98); }
+  to { transform: translate3d(4%, 5%, 0) rotate(8deg) scale(1.08); }
 }
 
 .sidebar-wave {
   position: absolute;
-  bottom: -58%;
-  width: 150%;
-  height: 100%;
+  inset-block: -20%;
+  width: 118%;
+  height: 140%;
   border-radius: 48% 52% 0 0;
   filter: blur(28px);
-  opacity: 0.34;
+  opacity: 0.52;
   transform-origin: center;
   animation: sidebar-wave-drift 18s ease-in-out infinite alternate;
 }

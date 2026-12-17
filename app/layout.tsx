@@ -118,6 +118,11 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className="font-sans antialiased flex flex-col min-h-screen">
+        <div className="app-wave-backdrop" aria-hidden="true">
+          <span className="app-wave app-wave-blue" />
+          <span className="app-wave app-wave-green" />
+          <span className="app-wave app-wave-red" />
+        </div>
         <RealtimeProvider>
           <SessionInactivityGuard />
           <TimeThemeProvider />

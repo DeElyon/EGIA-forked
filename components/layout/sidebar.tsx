@@ -363,13 +363,13 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "relative isolate w-72 flex flex-col h-screen text-slate-700 border-r border-slate-200 shadow-xl shadow-slate-900/5 z-50 transition-all duration-300 overflow-y-auto shrink-0",
+        "sidebar-surface relative isolate w-72 flex flex-col h-screen text-slate-700 border-r border-slate-200 shadow-xl shadow-slate-900/5 z-50 transition-all duration-300 overflow-y-auto shrink-0",
         config.color,
         "fixed lg:static top-0 left-0",
         isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}
     >
-      <div aria-hidden="true" className="sidebar-wave-field pointer-events-none absolute inset-x-0 bottom-0 h-64 overflow-hidden">
+      <div aria-hidden="true" className="sidebar-wave-field pointer-events-none absolute inset-0 overflow-hidden">
         <span className="sidebar-wave sidebar-wave-blue" />
         <span className="sidebar-wave sidebar-wave-green" />
         <span className="sidebar-wave sidebar-wave-red" />
