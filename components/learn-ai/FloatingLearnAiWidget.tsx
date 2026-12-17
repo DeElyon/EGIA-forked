@@ -147,13 +147,13 @@ export function FloatingLearnAiWidget() {
   if (pathname?.startsWith('/dashboard/learn-ai') || isCbtRoute) return null
 
   return (
-    <div className="fixed bottom-[calc(13.5rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-44 lg:right-6">
+    <div className="fixed bottom-[calc(15rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-44 lg:right-6">
       {isOpen && (
         <section
           id="learn-ai-panel"
           role="dialog"
           aria-label="Learn AI chat"
-          className="absolute bottom-[calc(100%+0.75rem)] right-0 flex h-[min(38rem,calc(100dvh-15rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl lg:h-[min(38rem,calc(100dvh-7rem))]"
+          className="absolute bottom-[calc(100%+0.75rem)] right-0 flex h-[min(38rem,calc(100dvh-19rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl lg:h-[min(38rem,calc(100dvh-7rem))]"
         >
           <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-950 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
