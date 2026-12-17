@@ -37,6 +37,8 @@ import {
   Shield,
   Activity,
   Share2,
+  ChevronDown,
+  type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -46,14 +48,50 @@ interface SidebarProps {
   onClose?: () => void
 }
 
+type SidebarLink = {
+  label: string
+  icon: LucideIcon
+  href: string
+}
+
+type SidebarGroup = {
+  id: string
+  label: string
+  icon: LucideIcon
+  links: SidebarLink[]
+}
+
+const SIDEBAR_GROUPS: Omit<SidebarGroup, 'links'>[] = [
+  { id: 'home', label: 'Home', icon: LayoutDashboard },
+  { id: 'learning', label: 'Learning', icon: BookOpen },
+  { id: 'people', label: 'People & schools', icon: Users },
+  { id: 'services', label: 'Money & services', icon: Wallet },
+  { id: 'communication', label: 'Messages & support', icon: MessageSquare },
+  { id: 'insights', label: 'Reports & operations', icon: BarChart3 },
+  { id: 'account', label: 'Account', icon: Settings },
+  { id: 'more', label: 'More', icon: FolderOpen },
+]
+
+function getSidebarGroupId(link: SidebarLink) {
+  const href = link.href.toLowerCase()
+  if (href.endsWith('/overview')) return 'home'
+  if (/\/wallet|\/bills|\/vtu|\/finance\/|\/payments\//.test(href)) return 'services'
+  if (/\/communication|\/support|\/disputes|\/notifications|\/help\//.test(href)) return 'communication'
+  if (/\/users\/|\/children|\/schools|\/applications|\/gifts|\/bulk-registration|\/transfers|\/transfer$|\/my-classes|\/active-users|\/disciplinary/.test(href)) return 'people'
+  if (/\/reports|\/analytics|\/system$/.test(href)) return 'insights'
+  if (/\/settings|\/profile$|\/referrals/.test(href)) return 'account'
+  if (/\/learn-ai|\/academics|\/assessment|\/cbt|\/cbts|\/library|\/lesson|\/results|\/video|\/weekend-live|\/materials|\/online-prep|\/adult-education|\/games|\/timetable|\/calendar|\/study-planner|\/leaderboard/.test(href)) return 'learning'
+  return 'more'
+}
+
 export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname()
+  const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({})
 
   const configMap = {
     'super-admin': {
-      color: 'bg-slate-950 border-r border-amber-500/20',
-      activeColor: 'bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-black shadow-amber-500/20',
-      hoverColor: 'hover:bg-amber-500/10 hover:text-amber-300',
+      color: 'sidebar-surface border-r border-slate-200',
+      activeColor: 'bg-amber-50 text-amber-950 ring-1 ring-amber-200',
       links: [
         { label: 'Overview', icon: LayoutDashboard, href: '/dashboard/super-admin/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
@@ -97,9 +135,8 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       ]
     },
     admin: {
-      color: 'bg-slate-900 border-r border-purple-500/20',
-      activeColor: 'bg-gradient-to-r from-purple-600 to-purple-700 text-white font-black shadow-purple-500/20',
-      hoverColor: 'hover:bg-purple-500/10 hover:text-purple-300',
+      color: 'sidebar-surface border-r border-slate-200',
+      activeColor: 'bg-violet-50 text-violet-950 ring-1 ring-violet-200',
       links: [
         { label: 'Overview', icon: LayoutDashboard, href: '/dashboard/admin/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
@@ -123,9 +160,8 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       ]
     },
     teacher: {
-      color: 'bg-slate-950 border-r border-red-500/20',
-      activeColor: 'bg-gradient-to-r from-red-600 to-red-700 text-white shadow-red-600/20',
-      hoverColor: 'hover:bg-red-500/10 hover:text-red-300',
+      color: 'sidebar-surface border-r border-slate-200',
+      activeColor: 'bg-rose-50 text-rose-950 ring-1 ring-rose-200',
       links: [
         { label: 'Overview', icon: LayoutDashboard, href: '/dashboard/teacher/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
@@ -151,9 +187,8 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       ]
     },
     parent: {
-      color: 'bg-slate-950 border-r border-blue-500/20',
-      activeColor: 'bg-gradient-to-r from-blue-600 to-blue-700 text-white shadow-blue-600/20',
-      hoverColor: 'hover:bg-blue-500/10 hover:text-blue-300',
+      color: 'sidebar-surface border-r border-slate-200',
+      activeColor: 'bg-blue-50 text-blue-950 ring-1 ring-blue-200',
       links: [
         { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard/parent/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
@@ -175,9 +210,8 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       ]
     },
     student: {
-      color: 'bg-slate-950 border-r border-green-500/20',
-      activeColor: 'bg-gradient-to-r from-green-600 to-green-700 text-white font-black shadow-green-500/20',
-      hoverColor: 'hover:bg-green-500/10 hover:text-green-300',
+      color: 'sidebar-surface border-r border-slate-200',
+      activeColor: 'bg-emerald-50 text-emerald-950 ring-1 ring-emerald-200',
       links: [
         { label: 'Dashboard Overview', icon: LayoutDashboard, href: '/dashboard/student/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
@@ -314,6 +348,12 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
     )
   }
 
+  const groups: SidebarGroup[] = SIDEBAR_GROUPS.map((group) => ({
+    ...group,
+    links: links.filter((link) => getSidebarGroupId(link) === group.id),
+  })).filter((group) => group.links.length > 0)
+  const isLinkActive = (link: SidebarLink) => pathname === link.href || pathname.startsWith(`${link.href}/`)
+
   const handleSignOut = async () => {
     const supabase = createClient()
     await supabase.auth.signOut()
@@ -323,102 +363,138 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "w-72 flex flex-col h-screen text-slate-400 border-r border-white/5 shadow-2xl z-50 transition-all duration-300 overflow-y-auto shrink-0",
+        "relative isolate w-72 flex flex-col h-screen text-slate-700 border-r border-slate-200 shadow-xl shadow-slate-900/5 z-50 transition-all duration-300 overflow-y-auto shrink-0",
         config.color,
         "fixed lg:static top-0 left-0",
         isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"
       )}
     >
-      <div className="p-8">
-        <div className="flex items-center justify-between mb-10">
-          <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center overflow-hidden shadow-lg shadow-amber-600/10 shrink-0">
-              {role === 'super-admin' ? (
-                <Shield className="text-indigo-400 w-7 h-7" />
-              ) : schoolInfo?.logoUrl ? (
-                <img
-                  src={schoolInfo.logoUrl}
-                  alt={schoolInfo.name || 'School Logo'}
-                  className="w-full h-full object-cover"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = '/logo.svg'
-                  }}
-                />
-              ) : (
-                <GraduationCap className="text-amber-500 w-7 h-7" />
-              )}
-            </div>
-            <div className="leading-tight overflow-hidden">
-              <h2 className="font-black text-white text-sm tracking-tighter uppercase truncate">
-                {role === 'super-admin' ? 'SUPER ADMIN' : schoolInfo?.name || 'EL LEARNERS'}
-              </h2>
-              <p className="text-[10px] text-amber-500 font-black uppercase tracking-[0.15em] truncate">
-                {role === 'super-admin' ? 'GLOBAL HQ CONTROL' : role === 'admin' ? (
-                  adminRoleInfo?.level === 'PRIMARY_ADMIN' ? 'Primary Admin' :
-                  adminRoleInfo?.level === 'VICE_PRINCIPAL_ACADEMICS' ? 'VP Academics' :
-                  adminRoleInfo?.level === 'VICE_PRINCIPAL_ADMIN' ? 'VP Admin' :
-                  adminRoleInfo?.level === 'HOD_SCIENCE' ? 'HOD Science' :
-                  adminRoleInfo?.level === 'HOD_ARTS' ? 'HOD Arts' :
-                  adminRoleInfo?.level === 'HOD_COMMERCIAL' ? 'HOD Commercial' : 'School Admin'
-                ) : 'ACADEMY'}
-              </p>
-            </div>
-          </div>
-
-          {/* Close button for Mobile Sidebar Drawer */}
-          {onClose && (
-            <button
-              onClick={onClose}
-              className="lg:hidden p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-all"
-              aria-label="Close Navigation"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          )}
-        </div>
-
-        <nav className="space-y-1.5">
-          {links.map((link) => {
-            const isActive = pathname === link.href || pathname.startsWith(`${link.href}/`)
-            return (
-              <Link
-                key={link.label}
-                href={link.href}
-                onClick={onClose}
-                aria-current={isActive ? 'page' : undefined}
-                className={cn(
-                  "flex items-center gap-4 px-5 py-3.5 rounded-2xl text-xs font-black transition-all duration-300 group",
-                  isActive
-                    ? config.activeColor + " shadow-xl shadow-indigo-600/10"
-                    : "text-slate-500 hover:text-white " + config.hoverColor
-                )}
-              >
-                <link.icon className={cn("w-4 h-4 animate-icon-wiggle", isActive ? "text-white" : "group-hover:text-white transition-colors")} />
-                {link.label}
-              </Link>
-            )
-          })}
-        </nav>
+      <div aria-hidden="true" className="sidebar-wave-field pointer-events-none absolute inset-x-0 bottom-0 h-64 overflow-hidden">
+        <span className="sidebar-wave sidebar-wave-blue" />
+        <span className="sidebar-wave sidebar-wave-green" />
+        <span className="sidebar-wave sidebar-wave-red" />
       </div>
 
-      <div className="mt-auto p-6">
-        <div className="p-6 rounded-[2rem] bg-white/5 border border-white/10 relative overflow-hidden group">
-          <div className="flex items-center gap-4 mb-5 relative z-10">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-slate-100 to-slate-300 flex items-center justify-center font-black text-slate-900 text-xs shadow-inner">
-              {role[0].toUpperCase()}
+      <div className="relative z-10 flex min-h-full flex-col">
+        <div className="px-5 pt-6 pb-4">
+          <div className="mb-7 flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-blue-50 via-emerald-50 to-rose-50 shadow-sm">
+                {role === 'super-admin' ? (
+                  <Shield className="h-6 w-6 text-indigo-700" />
+                ) : schoolInfo?.logoUrl ? (
+                  <img
+                    src={schoolInfo.logoUrl}
+                    alt={schoolInfo.name || 'School Logo'}
+                    className="h-full w-full object-cover"
+                    onError={(event) => {
+                      (event.target as HTMLImageElement).src = '/logo.svg'
+                    }}
+                  />
+                ) : (
+                  <GraduationCap className="h-6 w-6 text-blue-700" />
+                )}
+              </div>
+              <div className="overflow-hidden leading-tight">
+                <h2 className="truncate text-sm font-extrabold tracking-tight text-slate-950">
+                  {role === 'super-admin' ? 'Super Admin' : schoolInfo?.name || 'EL Learners'}
+                </h2>
+                <p className="truncate pt-1 text-xs font-medium text-slate-500">
+                  {role === 'super-admin' ? 'Global administration' : role === 'admin' ? (
+                    adminRoleInfo?.level === 'PRIMARY_ADMIN' ? 'Primary Admin' :
+                    adminRoleInfo?.level === 'VICE_PRINCIPAL_ACADEMICS' ? 'VP Academics' :
+                    adminRoleInfo?.level === 'VICE_PRINCIPAL_ADMIN' ? 'VP Admin' :
+                    adminRoleInfo?.level === 'HOD_SCIENCE' ? 'HOD Science' :
+                    adminRoleInfo?.level === 'HOD_ARTS' ? 'HOD Arts' :
+                    adminRoleInfo?.level === 'HOD_COMMERCIAL' ? 'HOD Commercial' : 'School Admin'
+                  ) : `${role[0].toUpperCase()}${role.slice(1)} workspace`}
+                </p>
+              </div>
             </div>
-            <div className="overflow-hidden">
-              <p className="text-xs font-black text-white truncate capitalize">{role} User</p>
-              <p className="text-[10px] text-amber-500 font-bold uppercase tracking-widest text-pretty">EL LEARNERS</p>
-            </div>
+
+            {onClose && (
+              <button
+                onClick={onClose}
+                className="rounded-xl p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900 lg:hidden"
+                aria-label="Close Navigation"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            )}
           </div>
-          <Button
-            variant="ghost"
-            onClick={handleSignOut}
-            className="w-full justify-start h-11 px-4 rounded-xl text-white/50 hover:text-white hover:bg-white/10 text-xs font-black relative z-10 transition-all"
-          >
-            <LogOut className="w-4 h-4 mr-3" /> SIGN OUT
-          </Button>
+
+          <nav aria-label="Dashboard" className="space-y-1.5">
+            {groups.map((group) => {
+              const groupIsActive = group.links.some(isLinkActive)
+              const expanded = openGroups[group.id] ?? groupIsActive
+              const GroupIcon = group.icon
+              const panelId = `sidebar-group-${role}-${group.id}`
+              return (
+                <section key={group.id}>
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={panelId}
+                    aria-label={`${group.label}, ${group.links.length} items`}
+                    onClick={() => setOpenGroups((current) => ({ ...current, [group.id]: !expanded }))}
+                    className={cn(
+                      'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors',
+                      groupIsActive ? 'text-slate-950' : 'text-slate-600 hover:bg-white/70 hover:text-slate-950',
+                    )}
+                  >
+                    <GroupIcon className={cn('h-4 w-4 shrink-0', groupIsActive ? 'text-blue-700' : 'text-slate-400 group-hover:text-blue-700')} aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">{group.label}</span>
+                    <span className="text-xs font-medium tabular-nums text-slate-400">{group.links.length}</span>
+                    <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200', expanded && 'rotate-180')} aria-hidden="true" />
+                  </button>
+                  <ul id={panelId} hidden={!expanded} className="ml-5 mt-1 space-y-1 border-l border-slate-200 pl-3">
+                    {group.links.map((link) => {
+                      const isActive = isLinkActive(link)
+                      return (
+                        <li key={link.href}>
+                          <Link
+                            href={link.href}
+                            onClick={onClose}
+                            aria-current={isActive ? 'page' : undefined}
+                            className={cn(
+                              'group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+                              isActive
+                                ? config.activeColor
+                                : 'text-slate-600 hover:bg-white/80 hover:text-slate-950',
+                            )}
+                          >
+                            <link.icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-current' : 'text-slate-400 group-hover:text-blue-700')} aria-hidden="true" />
+                            <span className="min-w-0 truncate">{link.label}</span>
+                          </Link>
+                        </li>
+                      )
+                    })}
+                  </ul>
+                </section>
+              )
+            })}
+          </nav>
+        </div>
+
+        <div className="relative z-10 mt-auto px-5 pt-4 pb-5">
+          <div className="rounded-2xl border border-white/80 bg-white/75 p-4 shadow-sm backdrop-blur-sm">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-100 via-emerald-100 to-rose-100 text-xs font-bold text-slate-800 shadow-inner">
+                {role[0].toUpperCase()}
+              </div>
+              <div className="overflow-hidden">
+                <p className="truncate text-xs font-semibold capitalize text-slate-800">{role.replace('-', ' ')} account</p>
+                <p className="text-xs text-slate-500">EL Learners</p>
+              </div>
+            </div>
+            <Button
+              variant="ghost"
+              onClick={handleSignOut}
+              className="relative z-10 h-10 w-full justify-start rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-800"
+            >
+              <LogOut className="mr-3 h-4 w-4" /> Sign out
+            </Button>
+          </div>
         </div>
       </div>
     </aside>

@@ -239,3 +239,43 @@
 .group:hover .animate-icon-pulse {
   animation: icon-pulse-scale 1.5s ease-in-out infinite;
 }
+
+.sidebar-surface {
+  background-color: #fff;
+}
+
+.sidebar-wave {
+  position: absolute;
+  bottom: -58%;
+  width: 150%;
+  height: 100%;
+  border-radius: 48% 52% 0 0;
+  filter: blur(28px);
+  opacity: 0.34;
+  transform-origin: center;
+  animation: sidebar-wave-drift 18s ease-in-out infinite alternate;
+}
+
+.sidebar-wave-blue {
+  left: -56%;
+  background: radial-gradient(ellipse at 42% 28%, rgb(59 130 246 / 48%), transparent 68%);
+}
+
+.sidebar-wave-green {
+  left: -22%;
+  background: radial-gradient(ellipse at 54% 32%, rgb(16 185 129 / 38%), transparent 68%);
+  animation-delay: -6s;
+  animation-duration: 22s;
+}
+
+.sidebar-wave-red {
+  left: 12%;
+  background: radial-gradient(ellipse at 58% 30%, rgb(244 63 94 / 34%), transparent 68%);
+  animation-delay: -11s;
+  animation-duration: 25s;
+}
+
+@keyframes sidebar-wave-drift {
+  0% { transform: translate3d(-3%, 0, 0) rotate(-5deg) scale(1); }
+  100% { transform: translate3d(4%, -8%, 0) rotate(6deg) scale(1.08); }
+}

@@ -22,7 +22,13 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
   if (!purchase) return { status: 'NOT_FOUND' as const }
   if (purchase.status === 'SUCCESS') return { status: 'SUCCESS' as const, purchaseId: purchase.id }
   if (purchase.status === 'PROCESSING' && purchase.encryptedProviderPayload && purchase.paymentReference) {
-    const statusResult = await getSmeApiStatus(purchase.paymentReference)
+    const providerPayload = decryptVtuPayload(purchase.encryptedProviderPayload)
+    const providerStatusReference = purchase.providerReference
+      || (typeof providerPayload.ref === 'string' ? providerPayload.ref : null)
+    if (!providerStatusReference) {
+      return { status: 'PROCESSING' as const, purchaseId: purchase.id }
+    }
+    const statusResult = await getSmeApiStatus(providerStatusReference)
     if (statusResult.status === 'processing') {
       return { status: 'PROCESSING' as const, purchaseId: purchase.id }
     }
@@ -38,7 +44,7 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
       return { status: 'FAILED' as const, purchaseId: purchase.id }
     }
     const providerData = getSmeApiData(statusResult)
-    const providerReference = getSmeApiProviderReference(statusResult)
+    const providerReference = getSmeApiProviderReference(statusResult) || providerStatusReference
     await db.update(platformBillPurchase).set({
       status: 'SUCCESS',
       providerReference,
@@ -115,16 +121,20 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
   try {
     const result = await smeApiRequest(providerPathForService(purchase.service), providerPayload)
     if (result.status === 'processing') {
+      const providerReference = getSmeApiProviderReference(result)
+        || (typeof providerPayload.ref === 'string' ? providerPayload.ref : null)
       await db.update(platformBillPurchase).set({
         status: 'PROCESSING',
+        providerReference,
         updatedAt: new Date(),
       }).where(and(
         eq(platformBillPurchase.id, purchase.id),
         eq(platformBillPurchase.status, 'FULFILLING'),
       ))
-      return { status: 'PROCESSING' as const, purchaseId: purchase.id }
+      return { status: 'PROCESSING' as const, purchaseId: purchase.id, providerReference }
     }
     const providerReference = getSmeApiProviderReference(result)
+      || (typeof providerPayload.ref === 'string' ? providerPayload.ref : null)
     const providerData = getSmeApiData(result)
     await db.update(platformBillPurchase).set({
       status: 'SUCCESS',
