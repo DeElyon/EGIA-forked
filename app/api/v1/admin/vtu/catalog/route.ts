@@ -4,7 +4,11 @@ import { getBillCatalog, type BillService } from '@/lib/vtu/products'
 import { getWalletContext } from '@/lib/wallet/server'
 
 const querySchema = z.object({
-  service: z.enum(['DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'TALKMORE', 'EXAM_PIN']),
+  service: z.enum([
+    'DATA', 'AIRTIME', 'ELECTRICITY', 'CABLE', 'EXAM_PIN', 'DATA_PIN',
+    'RECHARGE_PIN', 'BULK_SMS', 'SMILE_DATA', 'ALPHA_TOPUP', 'KIRANI',
+    'NIN_VERIFY', 'BVN_VERIFY', 'PNV_VERIFY', 'TIN_VERIFY', 'TIN_REGISTER',
+  ]),
   providerId: z.string().trim().max(64).optional(),
   boardId: z.string().trim().max(64).optional(),
   networkId: z.string().trim().max(64).optional(),
@@ -25,7 +29,7 @@ export async function GET(request: Request) {
     if (error instanceof Error && error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Sign in as a Super Admin.' }, { status: 401 })
     }
-    if (error instanceof Error && error.message === 'DirectCoupon VTU services are not configured.') {
+    if (error instanceof Error && error.message.includes('SMEAPI') && error.message.includes('not configured')) {
       return NextResponse.json({ error: error.message }, { status: 503 })
     }
     console.error('VTU catalog request failed.', error)

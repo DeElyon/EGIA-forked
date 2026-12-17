@@ -14,8 +14,9 @@
 - `BCRYPT_ROUNDS`: password hash work factor (spec default `12`) when bcrypt hashing is used by the auth adapter.
 - `NEXT_SITE_URL` or `NEXT_PUBLIC_SITE_URL`: set to the canonical HTTPS app origin in production. Paystack callbacks are restricted to this origin.
 - `VTU_PAYLOAD_ENCRYPTION_KEY`: server-only 32-byte AES-256 key encoded as 64 hex characters. Generate with `openssl rand -hex 32`; keep it stable and back it up in the deployment secret store because it encrypts provider instructions until a successful Paystack payment is fulfilled.
-- `DATA_API` or `DIRECTCOUPON_TOKEN`: server-only DirectCoupon/Data API token used for airtime, data, electricity, cable, Talkmore, and exam-PIN catalog/pricing and fulfillment.
-- `DATA_BASE_URL`: optional official DirectCoupon HTTPS origin; default to `https://directcoupon.com.ng`.
+- `SMEAPI_API_KEY`: server-only SMEAPI token used for VTU, utility, SMS, PIN, special-service, and identity-verification calls.
+- `SMEAPI_BASE_URL`: optional official SMEAPI HTTPS origin; default to `https://smeapi.com.ng`.
+- `DATA_API` or `DIRECTCOUPON_TOKEN`: legacy fallback for deployments that have not yet added `SMEAPI_API_KEY`.
 - Supabase server credentials and database URL: configure through the deployment secret store. Never expose the service role key to browser code.
 - Learn AI additionally needs `GROQ_API_KEY` (or the supported `GROQ_AI_API` fallback). AI can be disabled with the `disable_ai` feature flag.
 
@@ -25,7 +26,7 @@
 2. Enable the `charge.success` and `charge.failed` events.
 3. Confirm the production key belongs to the same Paystack account and currency configuration as the intended settlement account. The current fee flows validate `NGN`.
 4. Confirm transaction initialization sends callback URLs on the canonical deployment origin; redirects to a different origin are rejected.
-5. Apply `202612070001_platform_bill_purchases.sql` before enabling role bill purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
+5. Apply `202612070001_platform_bill_purchases.sql` and `202612170005_public_bill_guest_compat.sql` before enabling utility purchases. The compatibility migration makes `created_by` nullable and adds `payer_email` for guest utility purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
 
 ## Email and OTP setup
 

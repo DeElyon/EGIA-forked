@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { platformBillPurchase, walletAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
 import { rateLimit } from '@/lib/rate-limit'
-import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
+import { SmeApiError, smeApiRequest, getSmeApiData, getSmeApiProviderReference } from '@/lib/vtu/smeapi'
 import { assertVtuEncryptionKeyConfigured, decryptVtuResultOrNull, encryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
 import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
@@ -222,7 +222,7 @@ async function payFromWallet(input: {
   amount: number
   pin: string
   providerPath: string
-  providerBody: Record<string, string | number>
+  providerBody: Record<string, string | number | boolean>
 }) {
   const wallet = await getOrCreateWallet(input.actor)
   if (wallet.schoolId !== input.actor.schoolId) {
@@ -317,9 +317,9 @@ async function payFromWallet(input: {
   }
 
   try {
-    const result = await directCouponRequest(input.providerPath, { method: 'POST', body: input.providerBody })
-    const providerReference = getProviderReference(result)
-    const providerData = getProviderData(result)
+    const result = await smeApiRequest(input.providerPath, input.providerBody)
+    const providerReference = getSmeApiProviderReference(result)
+    const providerData = getSmeApiData(result)
     await db.transaction(async (tx) => {
       await tx.update(platformBillPurchase).set({
         status: 'SUCCESS',
@@ -339,7 +339,7 @@ async function payFromWallet(input: {
       data: providerData,
     }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
-    if (error instanceof DirectCouponError && error.outcome === 'REJECTED') {
+    if (error instanceof SmeApiError && error.outcome === 'REJECTED') {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT id FROM public.wallet_account WHERE id = ${wallet.id} FOR UPDATE`)
         await tx.update(walletAccount).set({

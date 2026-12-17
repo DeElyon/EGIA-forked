@@ -15,21 +15,21 @@ export function assertVtuEncryptionKeyConfigured() {
   getEncryptionKey()
 }
 
-export function encryptVtuPayload(value: Record<string, string | number>) {
+export function encryptVtuPayload(value: Record<string, string | number | boolean>) {
   return encryptValue(value)
 }
 
-export function decryptVtuPayload(value: string): Record<string, string | number> {
+export function decryptVtuPayload(value: string): Record<string, string | number | boolean> {
   const parsed = decryptValue(value)
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
     throw new Error('Stored bill-payment details are invalid.')
   }
   for (const field of Object.values(parsed)) {
-    if (typeof field !== 'string' && typeof field !== 'number') {
+    if (typeof field !== 'string' && typeof field !== 'number' && typeof field !== 'boolean') {
       throw new Error('Stored bill-payment details are invalid.')
     }
   }
-  return parsed as Record<string, string | number>
+  return parsed as Record<string, string | number | boolean>
 }
 
 export function encryptVtuResult(value: unknown) {

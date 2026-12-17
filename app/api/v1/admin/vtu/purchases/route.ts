@@ -6,7 +6,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { platformBillPurchase, walletAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
 import { rateLimit } from '@/lib/rate-limit'
-import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
+import { SmeApiError, smeApiRequest, getSmeApiData, getSmeApiProviderReference } from '@/lib/vtu/smeapi'
 import { assertVtuEncryptionKeyConfigured, decryptVtuResultOrNull, encryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
 import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
@@ -109,7 +109,7 @@ async function handlePurchase(request: Request) {
     if (error instanceof Error && error.message.startsWith('Choose a valid')) {
       return NextResponse.json({ error: error.message }, { status: 400 })
     }
-    if (error instanceof DirectCouponError && error.outcome === 'REJECTED') {
+    if (error instanceof SmeApiError && error.outcome === 'REJECTED') {
       return NextResponse.json({ error: error.message }, { status: 502 })
     }
     if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
@@ -174,9 +174,9 @@ async function handlePurchase(request: Request) {
   }
   if (paymentMethod === 'PROVIDER_BALANCE') {
     try {
-      const result = await directCouponRequest(resolved.providerPath, { method: 'POST', body: resolved.providerBody })
-      const providerReference = getProviderReference(result)
-      const providerData = getProviderData(result)
+      const result = await smeApiRequest(resolved.providerPath, resolved.providerBody)
+      const providerReference = getSmeApiProviderReference(result)
+      const providerData = getSmeApiData(result)
       await db.update(platformBillPurchase).set({
         status: 'SUCCESS',
         providerReference,
@@ -185,11 +185,11 @@ async function handlePurchase(request: Request) {
       }).where(and(eq(platformBillPurchase.id, purchaseId), eq(platformBillPurchase.status, 'PROCESSING')))
       return NextResponse.json({ success: true, purchaseId, status: 'SUCCESS', amount: resolved.amount, providerReference, data: providerData }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
     } catch (error) {
-      const rejected = error instanceof DirectCouponError && error.outcome === 'REJECTED'
+      const rejected = error instanceof SmeApiError && error.outcome === 'REJECTED'
       await db.update(platformBillPurchase).set({ status: rejected ? 'FAILED' : 'UNKNOWN', updatedAt: new Date() })
         .where(and(eq(platformBillPurchase.id, purchaseId), eq(platformBillPurchase.status, 'PROCESSING')))
       return NextResponse.json({
-        error: rejected ? 'DirectCoupon declined the purchase.' : 'The provider outcome could not be confirmed. Check purchase history before retrying.',
+        error: rejected ? 'SMEAPI declined the purchase.' : 'The provider outcome could not be confirmed. Check purchase history before retrying.',
         purchaseId,
         status: rejected ? 'FAILED' : 'UNKNOWN',
       }, { status: rejected ? 502 : 202 })
@@ -261,7 +261,7 @@ async function payFromWallet(input: {
   amount: number
   pin: string
   providerPath: string
-  providerBody: Record<string, string | number>
+  providerBody: Record<string, string | number | boolean>
 }) {
   const wallet = await getOrCreateWallet(input.actor)
 
@@ -351,9 +351,9 @@ async function payFromWallet(input: {
   }
 
   try {
-    const result = await directCouponRequest(input.providerPath, { method: 'POST', body: input.providerBody })
-    const providerReference = getProviderReference(result)
-    const providerData = getProviderData(result)
+    const result = await smeApiRequest(input.providerPath, input.providerBody)
+    const providerReference = getSmeApiProviderReference(result)
+    const providerData = getSmeApiData(result)
     await db.transaction(async (tx) => {
       await tx.update(platformBillPurchase).set({
         status: 'SUCCESS',
@@ -373,7 +373,7 @@ async function payFromWallet(input: {
       data: providerData,
     }, { status: 201, headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
-    if (error instanceof DirectCouponError && error.outcome === 'REJECTED') {
+    if (error instanceof SmeApiError && error.outcome === 'REJECTED') {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT id FROM public.wallet_account WHERE id = ${wallet.id} FOR UPDATE`)
         await tx.update(walletAccount).set({

@@ -3,7 +3,7 @@ import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { platformBillPurchase } from '@/lib/db/schema'
 import { decryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
-import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
+import { SmeApiError, smeApiRequest, getSmeApiStatus, getSmeApiData, getSmeApiProviderReference } from '@/lib/vtu/smeapi'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
 
 export async function completePaystackBillPurchase(reference: string, ownerId?: string, guestOnly = false) {
@@ -21,6 +21,36 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
 
   if (!purchase) return { status: 'NOT_FOUND' as const }
   if (purchase.status === 'SUCCESS') return { status: 'SUCCESS' as const, purchaseId: purchase.id }
+  if (purchase.status === 'PROCESSING' && purchase.encryptedProviderPayload && purchase.paymentReference) {
+    const statusResult = await getSmeApiStatus(purchase.paymentReference)
+    if (statusResult.status === 'processing') {
+      return { status: 'PROCESSING' as const, purchaseId: purchase.id }
+    }
+    if (statusResult.status === 'failed') {
+      await db.update(platformBillPurchase).set({
+        status: 'FAILED',
+        encryptedProviderPayload: null,
+        updatedAt: new Date(),
+      }).where(and(
+        eq(platformBillPurchase.id, purchase.id),
+        eq(platformBillPurchase.status, 'PROCESSING'),
+      ))
+      return { status: 'FAILED' as const, purchaseId: purchase.id }
+    }
+    const providerData = getSmeApiData(statusResult)
+    const providerReference = getSmeApiProviderReference(statusResult)
+    await db.update(platformBillPurchase).set({
+      status: 'SUCCESS',
+      providerReference,
+      encryptedProviderResult: encryptVtuResult(providerData),
+      encryptedProviderPayload: null,
+      updatedAt: new Date(),
+    }).where(and(
+      eq(platformBillPurchase.id, purchase.id),
+      eq(platformBillPurchase.status, 'PROCESSING'),
+    ))
+    return { status: 'SUCCESS' as const, purchaseId: purchase.id, data: providerData }
+  }
   if (purchase.status !== 'PENDING_PAYMENT' || !purchase.encryptedProviderPayload) {
     return { status: purchase.status as string, purchaseId: purchase.id }
   }
@@ -83,12 +113,19 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
   }
 
   try {
-    const result = await directCouponRequest(providerPathForService(purchase.service), {
-      method: 'POST',
-      body: providerPayload,
-    })
-    const providerReference = getProviderReference(result)
-    const providerData = getProviderData(result)
+    const result = await smeApiRequest(providerPathForService(purchase.service), providerPayload)
+    if (result.status === 'processing') {
+      await db.update(platformBillPurchase).set({
+        status: 'PROCESSING',
+        updatedAt: new Date(),
+      }).where(and(
+        eq(platformBillPurchase.id, purchase.id),
+        eq(platformBillPurchase.status, 'FULFILLING'),
+      ))
+      return { status: 'PROCESSING' as const, purchaseId: purchase.id }
+    }
+    const providerReference = getSmeApiProviderReference(result)
+    const providerData = getSmeApiData(result)
     await db.update(platformBillPurchase).set({
       status: 'SUCCESS',
       providerReference,
@@ -101,7 +138,7 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
     ))
     return { status: 'SUCCESS' as const, purchaseId: purchase.id, data: providerData }
   } catch (error) {
-    const status = error instanceof DirectCouponError && error.outcome === 'REJECTED' ? 'FAILED' : 'UNKNOWN'
+    const status = error instanceof SmeApiError && error.outcome === 'REJECTED' ? 'FAILED' : 'UNKNOWN'
     await db.update(platformBillPurchase).set({
       status,
       encryptedProviderPayload: null,
@@ -118,11 +155,21 @@ export async function completePaystackBillPurchase(reference: string, ownerId?: 
 function providerPathForService(service: string) {
   switch (service) {
     case 'AIRTIME': return '/api/airtime'
-    case 'DATA': return '/api/loadCoupon'
-    case 'ELECTRICITY': return '/api/electricity'
-    case 'CABLE': return '/api/cable'
-    case 'TALKMORE': return '/api/talkmore'
-    case 'EXAM_PIN': return '/api/exam_pin'
+    case 'DATA': return '/api/data/'
+    case 'ELECTRICITY': return '/api/electricity/'
+    case 'CABLE': return '/api/cabletv/'
+    case 'EXAM_PIN': return '/api/exam/'
+    case 'DATA_PIN': return '/api/datapin/'
+    case 'RECHARGE_PIN': return '/api/rechargepin/'
+    case 'BULK_SMS': return '/api/bulksms/'
+    case 'SMILE_DATA': return '/api/smile-data/'
+    case 'ALPHA_TOPUP': return '/api/alphatopup/'
+    case 'KIRANI': return '/api/kirani/'
+    case 'NIN_VERIFY': return '/api/nin/'
+    case 'BVN_VERIFY': return '/api/bvn/'
+    case 'PNV_VERIFY': return '/api/pnv/'
+    case 'TIN_VERIFY': return '/api/tin/'
+    case 'TIN_REGISTER': return '/api/v1/tin/register/'
     default: throw new Error('Stored bill service is invalid.')
   }
 }
