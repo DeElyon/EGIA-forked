@@ -12,7 +12,7 @@ export function LiveIndicator() {
   return (
     <div
       aria-live="polite"
-      className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-2 text-[11px] font-semibold shadow-lg shadow-slate-900/10 backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 sm:bottom-6 sm:right-6 sm:px-4 sm:py-2.5 sm:text-xs"
+      className="fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom))] right-4 z-[998] flex items-center gap-2 rounded-full border border-slate-200 bg-white/95 px-3 py-2 text-[11px] font-semibold shadow-lg shadow-slate-900/10 backdrop-blur-md dark:border-slate-700 dark:bg-slate-900/95 sm:right-6 sm:px-4 sm:py-2.5 sm:text-xs lg:bottom-6"
     >
       <div className="flex items-center justify-center">
         {offline ? (

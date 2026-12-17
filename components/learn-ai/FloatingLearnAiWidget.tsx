@@ -147,7 +147,7 @@ export function FloatingLearnAiWidget() {
   if (pathname?.startsWith('/dashboard/learn-ai') || isCbtRoute) return null
 
   return (
-    <div className="fixed bottom-[calc(7.5rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-8">
+    <div className="fixed bottom-[calc(13.5rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-44">
       {isOpen && (
         <section
           id="learn-ai-panel"
