@@ -109,7 +109,7 @@ export async function getAdminDashboardStats() {
   if (!schoolRecord || !session?.user) {
     return {
       schoolName: 'School overview unavailable', schoolCode: '', paymentStatus: 'PAID',
-      paymentReference: null, adminEmail: '', schoolId: null,
+      paymentReference: null, adminEmail: '', schoolId: null, schoolLogoUrl: null,
       totalStudents: 0, totalTeachers: 0, revenue: '0', activeCBTs: 0,
     }
   }
@@ -140,6 +140,7 @@ export async function getAdminDashboardStats() {
     paymentReference: schoolRecord?.paymentReference || null,
     adminEmail: schoolRecord?.adminEmail || '',
     schoolId: schoolRecord?.id || null,
+    schoolLogoUrl: schoolRecord?.logoUrl || null,
     totalStudents: Number(studentsCount[0]?.count || 0),
     totalTeachers: Number(teachersCount[0]?.count || 0),
     revenue: totalRevenue?.sum || '0',

@@ -22,6 +22,7 @@ import {
   verifyPaystackPayment as serviceVerifyPaystackPayment,
   completeSchoolRenewalTransaction,
 } from '@/lib/payments/service'
+import { addPendingSchoolReferral, getSchoolReferralCodeId } from '@/lib/referrals'
 
 export interface SchoolRegistrationInput {
   name: string
@@ -38,6 +39,7 @@ export interface SchoolRegistrationInput {
   proofOfAddressFileUrl?: string
   logoUrl?: string
   logoPath?: string
+  referralCode?: string
 }
 
 async function getRequestIp(): Promise<string | null> {
@@ -117,6 +119,7 @@ export async function registerSchoolAction(input: SchoolRegistrationInput) {
     const schoolId = randomUUID()
     const applicationId = randomUUID()
     const schoolCode = await generateSchoolCode(input.name)
+    const referralCodeId = await getSchoolReferralCodeId(input.referralCode)
     const paymentReference = `SCH-PAY-${randomUUID().replaceAll('-', '').toUpperCase()}`
     const adminEmail = email
 
@@ -134,53 +137,58 @@ export async function registerSchoolAction(input: SchoolRegistrationInput) {
         : 'The school administrator account could not be created. Please try again.' }
     }
 
-    // 1. Create School record in PENDING state
-    await db.insert(school).values({
-      id: schoolId,
-      name: input.name,
-      code: schoolCode,
-      location: input.location,
-      registeredClasses: input.registeredClasses,
-      allowParents: input.allowParents,
-      adminName: input.adminName,
-      adminPhone: input.adminPhone,
-      adminEmail: adminEmail,
-      paymentStatus: 'PENDING',
-      paymentReference: paymentReference,
-      logoUrl: input.logoUrl || null,
-      logoPath: input.logoPath || null,
-      logoUploadedAt: input.logoUrl ? new Date() : null,
-    })
-
-    // 2. Create pending school_registration_application (NO auth user or admin role created)
-    await db.insert(schoolRegistrationApplication).values({
-      id: applicationId,
-      schoolId: schoolId,
-      applicantEmail: adminEmail,
-      applicantPhone: input.adminPhone,
-      applicantName: input.adminName,
-      schoolName: input.name,
-      schoolAddress: input.location,
-      proofOfAddressType: input.proofOfAddressType || 'ELECTRICITY_BILL',
-      proofOfAddressFileUrl: input.proofOfAddressFileUrl || null,
-      documentVerificationStatus: input.proofOfAddressFileUrl ? 'PENDING' : 'PENDING',
-      paymentStatus: 'PENDING',
-      approvalStatus: 'PENDING_REVIEW',
-      adminLevel,
-      registeredClasses: input.registeredClasses,
-      allowParents: input.allowParents,
-      paymentReference: paymentReference,
-      logoUrl: input.logoUrl || null,
-      logoPath: input.logoPath || null,
-      submittedAt: new Date(),
-    })
-    await db.insert(userTable).values({
-      id: authUser.data.user.id,
-      email: adminEmail,
-      name: input.adminName,
-      schoolId,
-      adminLevel,
-      updatedAt: new Date(),
+    await db.transaction(async (tx) => {
+      await tx.insert(school).values({
+        id: schoolId,
+        name: input.name,
+        code: schoolCode,
+        location: input.location,
+        registeredClasses: input.registeredClasses,
+        allowParents: input.allowParents,
+        adminName: input.adminName,
+        adminPhone: input.adminPhone,
+        adminEmail,
+        paymentStatus: 'PENDING',
+        paymentReference,
+        logoUrl: input.logoUrl || null,
+        logoPath: input.logoPath || null,
+        logoUploadedAt: input.logoUrl ? new Date() : null,
+      })
+      await tx.insert(schoolRegistrationApplication).values({
+        id: applicationId,
+        schoolId,
+        applicantEmail: adminEmail,
+        applicantPhone: input.adminPhone,
+        applicantName: input.adminName,
+        schoolName: input.name,
+        schoolAddress: input.location,
+        proofOfAddressType: input.proofOfAddressType || 'ELECTRICITY_BILL',
+        proofOfAddressFileUrl: input.proofOfAddressFileUrl || null,
+        documentVerificationStatus: 'PENDING',
+        paymentStatus: 'PENDING',
+        approvalStatus: 'PENDING_REVIEW',
+        adminLevel,
+        registeredClasses: input.registeredClasses,
+        allowParents: input.allowParents,
+        paymentReference,
+        logoUrl: input.logoUrl || null,
+        logoPath: input.logoPath || null,
+        submittedAt: new Date(),
+      })
+      await tx.insert(userTable).values({
+        id: authUser.data.user.id,
+        email: adminEmail,
+        name: input.adminName,
+        schoolId,
+        adminLevel,
+        updatedAt: new Date(),
+      })
+      await addPendingSchoolReferral({
+        tx,
+        codeId: referralCodeId,
+        schoolId,
+        email: adminEmail,
+      })
     })
 
     // 3. Initialize Paystack charge via centralized service (NGN 30,000 + NGN 161.25 fee)

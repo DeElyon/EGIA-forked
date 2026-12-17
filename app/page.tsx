@@ -20,7 +20,10 @@ import {
   Phone,
   Sparkles,
   BarChart3,
-  Lock
+  Lock,
+  Smartphone,
+  Laptop,
+  Users
 } from 'lucide-react'
 import {
   Accordion,
@@ -59,6 +62,8 @@ export default async function LandingPage() {
           <nav className="hidden md:flex items-center gap-6">
             <Link href="#about" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">About</Link>
             <Link href="#features" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Features</Link>
+            <Link href="#pricing" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Pricing</Link>
+            <Link href="#elites" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">ELITES Academy</Link>
             <Link href="#testimonials" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Success</Link>
             <Link href="#faq" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">FAQ</Link>
             <Link href="/privacy" className="text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 transition-colors">Privacy</Link>
@@ -121,6 +126,11 @@ export default async function LandingPage() {
               <Link href="/auth/signin" className="w-full sm:w-auto">
                 <Button size="lg" variant="outline" className="w-full sm:w-auto border-white/50 bg-white/10 hover:bg-white/20 text-white h-12 sm:h-14 px-6 sm:px-8 rounded-xl font-black text-base transition-all">
                   SIGN IN
+                </Button>
+              </Link>
+              <Link href="/vtu" className="w-full sm:w-auto">
+                <Button size="lg" variant="outline" className="w-full sm:w-auto border-amber-300/70 bg-amber-300/10 hover:bg-amber-300/20 text-white h-12 sm:h-14 px-6 sm:px-8 rounded-xl font-black text-base transition-all">
+                  BUY AIRTIME & DATA
                 </Button>
               </Link>
             </div>
@@ -342,6 +352,105 @@ export default async function LandingPage() {
                 <p className="mt-1 text-sm leading-6 text-slate-600">Token packs are one-time online purchases and expire after 30 days. Learn AI does not retrieve private student records or perform school administration actions; AI answers can be incomplete, so verify important information.</p>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section id="pricing" className="bg-[#f3f5f2] py-20 sm:py-28">
+          <div className="container mx-auto max-w-7xl px-4">
+            <div className="mb-12 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
+              <div>
+                <p className="text-sm font-semibold text-emerald-800">Straightforward school pricing</p>
+                <h2 className="mt-3 max-w-3xl text-4xl font-black leading-tight tracking-tight text-slate-950 sm:text-5xl">
+                  One platform for the school. A clear fee for each learner.
+                </h2>
+              </div>
+              <p className="max-w-md text-base leading-7 text-slate-600">
+                Every price below is in Nigerian naira. Paystack processing charges, if applicable, are shown at checkout.
+              </p>
+            </div>
+
+            <div className="grid gap-px overflow-hidden rounded-2xl border border-slate-300 bg-slate-300 md:grid-cols-2">
+              <article className="bg-white p-7 sm:p-10">
+                <p className="text-sm font-semibold text-slate-600">School registration</p>
+                <p className="mt-5 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">
+                  ₦30,000 <span className="text-base font-semibold text-slate-500">/ every 2 months</span>
+                </p>
+                <p className="mt-4 max-w-xl leading-7 text-slate-600">
+                  Supports the school’s EL LEARNERS platform access and registration of its teachers for the subscription period.
+                </p>
+                <Link href="/school-registration" className="mt-7 inline-flex min-h-11 items-center rounded-lg bg-slate-950 px-5 text-sm font-bold text-white hover:bg-emerald-900">
+                  Register a school
+                </Link>
+              </article>
+              <article className="bg-white p-7 sm:p-10">
+                <p className="text-sm font-semibold text-slate-600">Student / pupil registration</p>
+                <p className="mt-5 text-4xl font-black tracking-tight text-slate-950 sm:text-5xl">
+                  ₦2,000 <span className="text-base font-semibold text-slate-500">/ learner, per term</span>
+                </p>
+                <p className="mt-4 max-w-xl leading-7 text-slate-600">
+                  Covers one learner’s registration and includes linking one parent account to that learner.
+                </p>
+                <Link href="/auth/signup/student-registration" className="mt-7 inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-5 text-sm font-bold text-slate-900 hover:border-emerald-800 hover:text-emerald-900">
+                  Register a learner
+                </Link>
+              </article>
+            </div>
+            <p className="mt-4 text-sm leading-6 text-slate-500">
+              Existing school registration codes are used to connect learners, parents, and teachers to the right school.
+            </p>
+            <Link href="/pricing" className="mt-3 inline-flex text-sm font-semibold text-emerald-900 underline underline-offset-4">
+              View pricing details
+            </Link>
+          </div>
+        </section>
+
+        <section id="elites" className="bg-slate-950 py-20 text-white sm:py-28">
+          <div className="container mx-auto grid max-w-7xl gap-12 px-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(18rem,0.9fr)] lg:items-center">
+            <div>
+              <p className="text-sm font-semibold text-amber-300">ELITES Mentorship / Academy</p>
+              <h2 className="mt-4 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl">
+                Learn technology together, with tutors in person.
+              </h2>
+              <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">
+                ELITES trains schools, parents, teachers, students, and pupils across technology. Join practical, tutor-led physical classes at ELITES school centres.
+              </p>
+              <Link href="#contact" className="mt-8 inline-flex min-h-12 items-center rounded-lg bg-amber-400 px-6 text-sm font-bold text-slate-950 hover:bg-amber-300">
+                Ask about a centre or class
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 border-l border-t border-slate-700">
+              {[
+                { label: 'Schools', icon: GraduationCap },
+                { label: 'Parents', icon: Users },
+                { label: 'Teachers', icon: BookOpen },
+                { label: 'Students & pupils', icon: Laptop },
+              ].map(({ label, icon: Icon }) => (
+                <div key={label} className="border-b border-r border-slate-700 p-5 sm:p-7">
+                  <Icon className="size-6 text-amber-300" aria-hidden="true" />
+                  <p className="mt-4 text-sm font-semibold text-white">{label}</p>
+                  <p className="mt-1 text-sm text-slate-400">Practical tech learning</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="border-b border-slate-200 bg-white py-12">
+          <div className="container mx-auto flex max-w-7xl flex-col gap-5 px-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="rounded-xl bg-emerald-100 p-3 text-emerald-900">
+                <Smartphone className="size-6" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 className="text-xl font-bold text-slate-950">Need a top-up or utility payment?</h2>
+                <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-600">
+                  Buy supported airtime, data, and other bill services without creating an EL LEARNERS account. An email is required for Paystack checkout.
+                </p>
+              </div>
+            </div>
+            <Link href="/vtu" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-emerald-900 px-5 text-sm font-bold text-white hover:bg-emerald-950">
+              Open bill services
+            </Link>
           </div>
         </section>
 

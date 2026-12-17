@@ -26,6 +26,7 @@ export default function TeacherSignUpPage() {
     resumptionDate: '',
     resumptionTime: '',
     schoolCode: '',
+    referralCode: '',
     bio: '',
     isAlsoParent: false,
     wardAdmissionNumber: ''
@@ -90,6 +91,26 @@ export default function TeacherSignUpPage() {
   const [copied, setCopied] = useState(false)
   const router = useRouter()
   const schoolLookupVersion = useRef(0)
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const schoolCode = params.get('schoolCode')?.trim().toUpperCase()
+    const referralCode = params.get('referralCode')?.trim().toUpperCase()
+    if (referralCode) setFormData((current) => ({ ...current, referralCode }))
+    if (!schoolCode) return
+    setFormData((current) => ({ ...current, schoolCode, ...(referralCode ? { referralCode } : {}) }))
+    const version = ++schoolLookupVersion.current
+    void (async () => {
+      try {
+        const { getSchoolByCodeAction } = await import('@/app/actions/school')
+        const result = await getSchoolByCodeAction(schoolCode)
+        if (version === schoolLookupVersion.current) setSchoolVerified(Boolean(result.success && result.school))
+      } catch {
+        if (version === schoolLookupVersion.current) setSchoolVerified(false)
+      }
+    })()
+    return () => { schoolLookupVersion.current += 1 }
+  }, [])
 
   const advanceStep = () => {
     setError(null)

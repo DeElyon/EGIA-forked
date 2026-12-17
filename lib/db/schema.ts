@@ -669,6 +669,37 @@ export const walletTransaction = pgTable('wallet_transaction', {
   foreignKey({ columns: [t.beneficiaryStudentId], foreignColumns: [student.id] }).onDelete('set null'),
 ])
 
+export const referralCode = pgTable('referral_code', {
+  id: text('id').primaryKey(),
+  code: text('code').notNull().unique(),
+  ownerType: text('owner_type').notNull(),
+  schoolId: text('school_id'),
+  userId: text('user_id'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.userId], foreignColumns: [user.id] }).onDelete('cascade'),
+])
+
+export const referralReward = pgTable('referral_reward', {
+  id: text('id').primaryKey(),
+  referralCodeId: text('referral_code_id').notNull(),
+  rewardType: text('reward_type').notNull(),
+  referredSchoolId: text('referred_school_id'),
+  referredUserId: text('referred_user_id'),
+  referredEmail: text('referred_email').notNull(),
+  schoolId: text('school_id'),
+  amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
+  status: text('status').notNull().default('PENDING'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  completedAt: timestamp('completed_at', { withTimezone: true }),
+}, (t) => [
+  foreignKey({ columns: [t.referralCodeId], foreignColumns: [referralCode.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.referredSchoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.referredUserId], foreignColumns: [user.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('cascade'),
+])
+
 export const walletResetGrant = pgTable('wallet_reset_grant', {
   id: text('id').primaryKey(),
   userId: text('user_id').notNull(),
@@ -1070,7 +1101,8 @@ export const teacherRequest = pgTable('teacher_request', {
 export const platformBillPurchase = pgTable('platform_bill_purchase', {
   id: text('id').primaryKey(),
   idempotencyKey: text('idempotency_key').notNull().unique(),
-  createdBy: text('created_by').notNull().references(() => user.id),
+  createdBy: text('created_by').references(() => user.id),
+  payerEmail: text('payer_email'),
   schoolId: text('school_id').references(() => school.id),
   service: text('service').notNull(),
   status: text('status').notNull().default('PROCESSING'),

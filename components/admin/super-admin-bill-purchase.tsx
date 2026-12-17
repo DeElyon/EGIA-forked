@@ -21,7 +21,7 @@ type PurchaseRecord = {
   providerResult?: unknown
   createdAt: string
 }
-type BillRole = 'super-admin' | 'teacher' | 'admin' | 'parent'
+type BillRole = 'super-admin' | 'teacher' | 'admin' | 'parent' | 'guest'
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -62,6 +62,8 @@ const serviceLabels: Service[] = ['AIRTIME', 'DATA', 'ELECTRICITY', 'CABLE', 'TA
 
 export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRole }) {
   const isSuperAdmin = role === 'super-admin'
+  const isGuest = role === 'guest'
+  const [email, setEmail] = useState('')
   const [service, setService] = useState<Service>('AIRTIME')
   const [items, setItems] = useState<CatalogItem[]>([])
   const [packages, setPackages] = useState<CatalogItem[]>([])
@@ -83,7 +85,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
   const [result, setResult] = useState<unknown>(null)
   const [history, setHistory] = useState<PurchaseRecord[]>([])
   const [loadingHistory, setLoadingHistory] = useState(true)
-  const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'PAYSTACK' | 'PROVIDER_BALANCE'>('WALLET')
+  const [paymentMethod, setPaymentMethod] = useState<'WALLET' | 'PAYSTACK' | 'PROVIDER_BALANCE'>(() => isGuest ? 'PAYSTACK' : 'WALLET')
   const [walletPin, setWalletPin] = useState('')
   const [walletBalance, setWalletBalance] = useState<string | null>(null)
   const [providerBalance, setProviderBalance] = useState<number | null>(null)
@@ -92,20 +94,24 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
 
   const requestCatalog = useCallback(async (targetService: Service, extra?: Record<string, string>) => {
     const params = new URLSearchParams({ service: targetService, ...extra })
-    const url = isSuperAdmin ? '/api/v1/admin/vtu/catalog' : '/api/v1/bills/catalog'
+    const url = isSuperAdmin ? '/api/v1/admin/vtu/catalog' : isGuest ? '/api/v1/public/bills/catalog' : '/api/v1/bills/catalog'
     const response = await fetch(`${url}?${params}`, { cache: 'no-store' })
     const body = await readJsonResponse(response)
     if (!response.ok) throw new Error(responseError(body, 'Bill options could not be loaded.'))
     return Array.isArray(body.data) ? body.data as CatalogItem[] : []
-  }, [isSuperAdmin])
+  }, [isGuest, isSuperAdmin])
 
   const loadHistory = useCallback(async () => {
+    if (isGuest) {
+      setHistory([])
+      return
+    }
     const response = await fetch(isSuperAdmin ? '/api/v1/admin/vtu/purchases' : '/api/v1/bills/purchases', { cache: 'no-store' })
     const body = await readJsonResponse(response)
     if (!response.ok) throw new Error(responseError(body, 'Purchase history could not be loaded.'))
     setHistory(Array.isArray(body.purchases) ? body.purchases as PurchaseRecord[] : [])
     if (typeof body.walletBalance === 'string') setWalletBalance(body.walletBalance)
-  }, [isSuperAdmin])
+  }, [isGuest, isSuperAdmin])
 
   const loadProviderBalance = useCallback(async () => {
     if (!isSuperAdmin) return
@@ -192,7 +198,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     const reference = callbackParams.get('reference') || callbackParams.get('trxref')
     if (!reference) return
     let active = true
-    fetch(isSuperAdmin ? '/api/v1/admin/vtu/purchases/confirm' : '/api/v1/bills/purchases/confirm', {
+    fetch(isSuperAdmin ? '/api/v1/admin/vtu/purchases/confirm' : isGuest ? '/api/v1/public/bills/purchases/confirm' : '/api/v1/bills/purchases/confirm', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ reference }),
@@ -211,7 +217,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
       if (active) window.history.replaceState({}, '', window.location.pathname)
     })
     return () => { active = false }
-  }, [isSuperAdmin, loadHistory])
+  }, [isGuest, isSuperAdmin, loadHistory])
 
   useEffect(() => {
     const hasPendingPaystack = history.some((purchase) =>
@@ -277,7 +283,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     setVerifying(true)
     setVerifiedMeter(null)
     try {
-      const response = await fetch(isSuperAdmin ? '/api/v1/admin/vtu/verify-electricity' : '/api/v1/bills/electricity/verify', {
+      const response = await fetch(isSuperAdmin ? '/api/v1/admin/vtu/verify-electricity' : isGuest ? '/api/v1/public/bills/electricity/verify' : '/api/v1/bills/electricity/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ providerId, meterNumber, meterType }),
@@ -298,6 +304,10 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
 
   async function submitPurchase(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (isGuest && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      toast.error('Enter a valid email address for your Paystack receipt.')
+      return
+    }
     const paymentCopy = paymentMethod === 'PROVIDER_BALANCE'
       ? 'This uses the Super Admin DirectCoupon provider balance.'
       : paymentMethod === 'WALLET' ? 'The amount will be deducted from your wallet.' : 'You will be redirected to Paystack.'
@@ -329,13 +339,16 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     setPurchasing(true)
     setResult(null)
     try {
-      const response = await fetch(isSuperAdmin ? '/api/v1/admin/vtu/purchases' : '/api/v1/bills/purchases', {
+      const response = await fetch(isSuperAdmin ? '/api/v1/admin/vtu/purchases' : isGuest ? '/api/v1/public/bills/purchases' : '/api/v1/bills/purchases', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-Idempotency-Key': crypto.randomUUID(),
         },
-        body: JSON.stringify(isSuperAdmin ? {
+        body: JSON.stringify(isGuest ? {
+          email: email.trim().toLowerCase(),
+          bill: body,
+        } : isSuperAdmin ? {
           paymentMethod,
           ...(paymentMethod === 'WALLET' ? { pin: walletPin } : {}),
           bill: body,
@@ -382,14 +395,16 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
   const selectedProduct = catalogForSelection.find((item) => itemId(item) === selectionId)
 
   return (
-    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.8fr)]">
+    <div className={`grid gap-6 ${isGuest ? 'mx-auto max-w-3xl' : 'xl:grid-cols-[minmax(0,1.35fr)_minmax(340px,0.8fr)]'}`}>
       <Card className="overflow-hidden rounded-3xl border border-slate-200 shadow-sm">
         <CardHeader className="border-b border-slate-100 bg-slate-950 px-6 py-6 text-white sm:px-8">
           <div className="flex items-start justify-between gap-4">
             <div>
               <CardTitle className="text-2xl font-black tracking-tight">Pay a bill</CardTitle>
               <CardDescription className="mt-2 max-w-xl text-slate-300">
-                Buy airtime, data, electricity, cable TV, Talkmore, and exam PINs with your wallet or Paystack{isSuperAdmin ? ', or use the DirectCoupon provider balance.' : '.'}
+                {isGuest
+                  ? 'Buy airtime, data, electricity, cable TV, Talkmore, and exam PINs without creating an account. Pay securely through Paystack.'
+                  : `Buy airtime, data, electricity, cable TV, Talkmore, and exam PINs with your wallet or Paystack${isSuperAdmin ? ', or use the DirectCoupon provider balance.' : '.'}`}
               </CardDescription>
             </div>
             <span className="rounded-2xl bg-violet-500/15 p-3 text-violet-200">
@@ -398,7 +413,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
           </div>
         </CardHeader>
         <CardContent className="space-y-6 p-6 sm:p-8">
-          <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-label="Wallet balance">
+          {!isGuest && <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4" aria-label="Wallet balance">
             <div>
               <p className="text-xs font-semibold text-slate-500">Available wallet balance</p>
               <p className="mt-1 text-xl font-black text-slate-900">
@@ -409,6 +424,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
               Open wallet
             </a>
           </section>
+          }
           {isSuperAdmin && <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4" aria-label="DirectCoupon provider balance">
             <p className="text-xs font-semibold text-violet-700">DirectCoupon provider balance</p>
             <p className="mt-1 text-xl font-black text-violet-950">{providerBalance === null ? 'Unavailable' : `₦${providerBalance.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}</p>
@@ -439,6 +455,9 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
               </div>
             ) : (
               <>
+                {isGuest && <Field label="Email for Paystack receipt">
+                  <input className={inputClass} type="email" autoComplete="email" maxLength={254} value={email} onChange={(event) => setEmail(event.target.value)} required />
+                </Field>}
                 {networkServices && (
                   <Field label="Network">
                     <Select value={selectionId} onChange={(value) => setSelectionId(value)} options={items} placeholder="Choose a network" />
@@ -456,6 +475,9 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                     {!loadingCatalog && items.length > 0 && dataNetworks.length === 0 && (
                       <p className="text-sm text-amber-800">Network information is unavailable for the current data plans. Please refresh the catalog or try again later.</p>
                     )}
+                    {isGuest && <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm leading-6 text-emerald-950">
+                      Pay through Paystack using an email address you can access. We’ll confirm the bill purchase after payment.
+                    </p>}
                   </>
                 )}
 
@@ -537,7 +559,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                   </p>
                 )}
 
-                <>
+                {!isGuest && <>
                     <fieldset className="space-y-3">
                       <legend className="text-sm font-semibold text-slate-800">Payment method</legend>
                       <div className={`grid gap-3 ${isSuperAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
@@ -569,7 +591,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                         <input className={inputClass} type="password" inputMode="numeric" autoComplete="current-password" maxLength={6} value={walletPin} onChange={(event) => setWalletPin(event.target.value.replace(/\D/g, '').slice(0, 6))} required />
                       </Field>
                     )}
-                </>
+                </>}
 
                 {items.length === 0 && !loadingCatalog && (
                   <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -579,7 +601,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
 
                 <Button
                   type="submit"
-                  disabled={purchasing || loadingCatalog || items.length === 0 || (service === 'ELECTRICITY' && verifiedMeter === null) || (isSuperAdmin && paymentMethod === 'PROVIDER_BALANCE' && (providerBalance === null || providerBalance < amountPreview))}
+                  disabled={purchasing || loadingCatalog || items.length === 0 || (isGuest && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) || (service === 'ELECTRICITY' && verifiedMeter === null) || (isSuperAdmin && paymentMethod === 'PROVIDER_BALANCE' && (providerBalance === null || providerBalance < amountPreview))}
                   className="h-12 w-full rounded-xl bg-violet-700 font-bold text-white hover:bg-violet-800"
                 >
                   {purchasing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Zap className="mr-2 h-4 w-4" />}
@@ -599,7 +621,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
         </CardContent>
       </Card>
 
-      <Card className="rounded-3xl border border-slate-200 shadow-sm">
+      {!isGuest && <Card className="rounded-3xl border border-slate-200 shadow-sm">
         <CardHeader className="border-b border-slate-100 px-6 py-5">
           <div className="flex items-center justify-between gap-3">
             <div>
@@ -640,6 +662,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
           )}
         </CardContent>
       </Card>
+      }
     </div>
   )
 }

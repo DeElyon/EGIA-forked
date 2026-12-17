@@ -20,6 +20,7 @@ export default function StudentRegistrationPage() {
   const steps = ['School', 'Student details', 'Academic details', 'Account security']
   const [formData, setFormData] = useState({
     schoolCode: '',
+    referralCode: '',
     firstName: '',
     middleName: '',
     lastName: '',
@@ -107,10 +108,14 @@ export default function StudentRegistrationPage() {
   }, [])
 
   useEffect(() => {
-    const code = new URLSearchParams(window.location.search).get('schoolCode')?.trim().toUpperCase()
-    if (!code) return
-    setFormData((current) => ({ ...current, schoolCode: code }))
-    void handleSchoolCodeCheck(code)
+    const params = new URLSearchParams(window.location.search)
+    const code = params.get('schoolCode')?.trim().toUpperCase()
+    const referralCode = params.get('referralCode')?.trim().toUpperCase()
+    if (referralCode) setFormData((current) => ({ ...current, referralCode }))
+    if (code) {
+      setFormData((current) => ({ ...current, schoolCode: code, ...(referralCode ? { referralCode } : {}) }))
+      void handleSchoolCodeCheck(code)
+    }
   }, [handleSchoolCodeCheck])
 
   const handleAddSubject = (name: string) => {

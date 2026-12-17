@@ -1,16 +1,22 @@
 import 'server-only'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, isNotNull, isNull } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { platformBillPurchase } from '@/lib/db/schema'
 import { decryptVtuPayload, encryptVtuResult } from '@/lib/vtu/payload-crypto'
 import { DirectCouponError, directCouponRequest, getProviderData, getProviderReference } from '@/lib/vtu/directcoupon'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
 
-export async function completePaystackBillPurchase(reference: string, ownerId?: string) {
+export async function completePaystackBillPurchase(reference: string, ownerId?: string, guestOnly = false) {
   const [purchase] = await db.select().from(platformBillPurchase)
     .where(ownerId
       ? and(eq(platformBillPurchase.paymentReference, reference), eq(platformBillPurchase.createdBy, ownerId))
-      : eq(platformBillPurchase.paymentReference, reference))
+      : guestOnly
+        ? and(
+          eq(platformBillPurchase.paymentReference, reference),
+          isNotNull(platformBillPurchase.payerEmail),
+          isNull(platformBillPurchase.createdBy),
+        )
+        : eq(platformBillPurchase.paymentReference, reference))
     .limit(1)
 
   if (!purchase) return { status: 'NOT_FOUND' as const }

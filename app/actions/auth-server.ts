@@ -14,6 +14,11 @@ import { isSuperAdminEmail } from '@/lib/auth/super-admin'
 import { rateLimit } from '@/lib/rate-limit'
 import { getTrustedClientIp } from '@/lib/auth/trusted-client-ip'
 import {
+  addPendingMemberReferral,
+  completeMemberReferralInTransaction,
+  getMemberReferralCodeId,
+} from '@/lib/referrals'
+import {
   canLinkWard,
   isValidEmail,
   normalizeEmail,
@@ -194,7 +199,8 @@ export async function registerStudent(data: any) {
     subjectsDone,
     profileImage,
     password,
-    schoolCode
+    schoolCode,
+    referralCode,
   } = data
   const emailAddress = normalizeEmail(email)
 
@@ -224,6 +230,9 @@ export async function registerStudent(data: any) {
     schoolId = schoolRec.id
     schoolName = schoolRec.name
   }
+  const referralCodeId = schoolId
+    ? await getMemberReferralCodeId(referralCode, schoolId)
+    : null
 
   const existingUser = await db.query.user.findFirst({
     where: eq(userTable.email, emailAddress)
@@ -304,6 +313,12 @@ export async function registerStudent(data: any) {
         facialVerificationVideo: data.facialVerificationVideo || null,
         registrationStatus: 'PENDING_PAYMENT',
       })
+      await addPendingMemberReferral(tx, {
+        codeId: referralCodeId,
+        userId: finalUserId,
+        email: emailAddress,
+        schoolId: schoolId!,
+      })
     })
 
     return { success: true, admissionNumber, studentId: createdStudentId }
@@ -320,7 +335,7 @@ export async function registerStudent(data: any) {
 
 export async function registerParent(data: any) {
   if (!data || typeof data !== 'object') return { error: 'Invalid registration details.' }
-  const { firstName, lastName, email, phone, occupation, profileImage, password, schoolCode } = data
+  const { firstName, lastName, email, phone, occupation, profileImage, password, schoolCode, referralCode } = data
   const emailAddress = normalizeEmail(email)
   const rawWards = Array.isArray(data.wardAdmissionNumbers)
     ? data.wardAdmissionNumbers
@@ -368,6 +383,9 @@ export async function registerParent(data: any) {
     }
     schoolId = schoolRec.id
   }
+  const referralCodeId = schoolId
+    ? await getMemberReferralCodeId(referralCode, schoolId)
+    : null
 
   const existingUser = await db.query.user.findFirst({
     where: eq(userTable.email, emailAddress)
@@ -458,6 +476,13 @@ export async function registerParent(data: any) {
           throw new Error('Ward could not be linked. Verify that the admission number belongs to this school and is not already linked.')
         }
       }
+      await addPendingMemberReferral(tx, {
+        codeId: referralCodeId,
+        userId: finalUserId,
+        email: emailAddress,
+        schoolId: schoolId!,
+      })
+      await completeMemberReferralInTransaction(tx, finalUserId)
     })
 
     return { success: true }
@@ -474,7 +499,7 @@ export async function registerParent(data: any) {
 
 export async function registerTeacher(data: any) {
   if (!data || typeof data !== 'object') return { error: 'Invalid registration details.' }
-  const { firstName, lastName, email, phone, phoneNumber, profileImage, password, schoolCode, isAlsoParent, wardAdmissionNumber } = data
+  const { firstName, lastName, email, phone, phoneNumber, profileImage, password, schoolCode, isAlsoParent, wardAdmissionNumber, referralCode } = data
   const emailAddress = normalizeEmail(email)
   const teacherPhone = phoneNumber || phone || null
 
@@ -505,6 +530,9 @@ export async function registerTeacher(data: any) {
     schoolName = schoolRec.name
     schoolAllowsParents = schoolRec.allowParents
   }
+  const referralCodeId = schoolId
+    ? await getMemberReferralCodeId(referralCode, schoolId)
+    : null
 
   const existingUser = await db.query.user.findFirst({
     where: eq(userTable.email, emailAddress)
@@ -624,6 +652,13 @@ export async function registerTeacher(data: any) {
           }
         }
       }
+      await addPendingMemberReferral(tx, {
+        codeId: referralCodeId,
+        userId: finalUserId,
+        email: emailAddress,
+        schoolId: schoolId!,
+      })
+      await completeMemberReferralInTransaction(tx, finalUserId)
     })
 
     return { success: true, staffCode }
