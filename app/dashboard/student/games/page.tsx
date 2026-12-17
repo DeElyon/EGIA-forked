@@ -36,13 +36,17 @@ export default function StudentGamesPage() {
   const [competitionMessage, setCompetitionMessage] = useState('')
 
   const recordGameResult = async (gameType: TournamentGameType, points: number, isWin: boolean) => {
-    const result = await submitTournamentGameScoreAction({ gameType, pointsEarned: points, isWin })
-    setCompetitionMessage(result.success
-      ? `${result.pointsAdded} points added to your school leaderboard${result.globalEligible ? ' and the global competition' : ''}.`
-      : result.error || 'Game score could not be saved.')
-    if (result.success) {
-      const refreshed = await getInterSchoolTournamentLeaderboardAction()
-      if (refreshed.success && Array.isArray(refreshed.leaderboard)) setTournamentLeaderboard(refreshed.leaderboard)
+    try {
+      const result = await submitTournamentGameScoreAction({ gameType, pointsEarned: points, isWin })
+      setCompetitionMessage(result.success
+        ? `${result.pointsAdded} points added to your school leaderboard${result.globalEligible ? ' and the global competition' : ''}.`
+        : result.error || 'Game score could not be saved.')
+      if (result.success) {
+        const refreshed = await getInterSchoolTournamentLeaderboardAction()
+        if (refreshed.success && Array.isArray(refreshed.leaderboard)) setTournamentLeaderboard(refreshed.leaderboard)
+      }
+    } catch {
+      setCompetitionMessage('Your game finished, but its score could not be saved. Please check your connection and try another round.')
     }
   }
 
@@ -96,7 +100,7 @@ export default function StudentGamesPage() {
 
   return (
     <DashboardLayout role="student">
-      <div className="p-8 max-w-6xl mx-auto space-y-10 min-h-screen bg-slate-50/20">
+      <div className="mx-auto min-h-screen max-w-6xl space-y-10 bg-transparent p-4 pb-8 sm:p-8">
         {/* Header & Inter-School Friday League Banner */}
         <div className="relative overflow-hidden rounded-[2.5rem] bg-slate-900 p-8 md:p-12 text-white shadow-2xl space-y-6">
           <div className="absolute top-0 right-0 p-8 opacity-10">
@@ -758,8 +762,8 @@ function MathChallenge({ onBack, onComplete }: { onBack: () => void; onComplete:
   const resultReported = useRef(false)
 
   const generateQuestion = () => {
-    let expr = ''
-    let ans = 0
+    let expr: string
+    let ans: number
 
     if (classLevel === 'P1_2') {
       // Primary 1-2: Simple addition / subtraction up to 20
@@ -1200,7 +1204,8 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
 
   const [grid, setGrid] = useState<number[][]>(initialGrid.map(row => [...row]))
   const [score, setScore] = useState(0)
-  const [status, setStatus] = useState<'PLAYING' | 'SOLVED' | 'INVALID'>('PLAYING')
+  const [status, setStatus] = useState<'PLAYING' | 'SOLVED' | 'INVALID' | 'REVEALED'>('PLAYING')
+  const completionReported = useRef(false)
 
   const handleChange = (r: number, c: number, val: string) => {
     if (initialGrid[r][c] !== 0) return // locked cells
@@ -1216,7 +1221,7 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
   }
 
   const checkSolution = () => {
-    if (status === 'SOLVED') return
+    if (status === 'SOLVED' || status === 'REVEALED' || completionReported.current) return
     let matches = true
     for (let r = 0; r < 4; r++) {
       for (let c = 0; c < 4; c++) {
@@ -1228,6 +1233,7 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
 
     if (matches) {
       setStatus('SOLVED')
+      completionReported.current = true
       setScore(prev => prev + 50)
       onComplete('SUDOKU', 50, true)
       alert('Congratulations! Correctly Solved! +50 Points')
@@ -1238,13 +1244,15 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
   }
 
   const showSolution = () => {
+    if (status === 'SOLVED') return
     setGrid(solution.map(row => [...row]))
-    setStatus('SOLVED')
+    setStatus('REVEALED')
   }
 
   const resetGame = () => {
     setGrid(initialGrid.map(row => [...row]))
     setStatus('PLAYING')
+    completionReported.current = false
   }
 
   return (
@@ -1289,7 +1297,7 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
                               key={`${r}-${c}`}
                               type="text"
                               maxLength={1}
-                              disabled={isLocked}
+                              disabled={isLocked || status === 'REVEALED' || status === 'SOLVED'}
                               value={cellVal === 0 ? '' : cellVal}
                               onChange={(e) => handleChange(r, c, e.target.value)}
                               className={`w-14 h-14 text-2xl font-black text-center rounded-xl focus:ring-4 focus:ring-blue-600 border border-slate-200 outline-none transition-all
@@ -1308,9 +1316,10 @@ function SudokuGame({ onBack, onComplete }: { onBack: () => void; onComplete: Ga
 
           <Button
             onClick={checkSolution}
+            disabled={status === 'REVEALED' || status === 'SOLVED'}
             className="bg-blue-600 hover:bg-blue-700 text-white font-black h-12 px-8 rounded-xl mt-6 tracking-wider shadow-lg shadow-blue-100"
           >
-            VERIFY MY PUZZLE
+            {status === 'REVEALED' ? 'SOLUTION REVEALED · RESET TO PLAY AGAIN' : status === 'SOLVED' ? 'PUZZLE COMPLETE' : 'VERIFY MY PUZZLE'}
           </Button>
         </div>
 

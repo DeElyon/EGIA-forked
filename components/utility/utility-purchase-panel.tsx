@@ -53,6 +53,8 @@ export function UtilityPurchasePanel() {
   const [items, setItems] = useState<CatalogItem[]>([])
   const [packages, setPackages] = useState<CatalogItem[]>([])
   const [loadingCatalog, setLoadingCatalog] = useState(false)
+  const [catalogError, setCatalogError] = useState('')
+  const [catalogRetry, setCatalogRetry] = useState(0)
   const [purchasing, setPurchasing] = useState(false)
   const [verifying, setVerifying] = useState(false)
   const [verified, setVerified] = useState<unknown>(null)
@@ -98,6 +100,7 @@ export function UtilityPurchasePanel() {
   useEffect(() => {
     let active = true
     setLoadingCatalog(true)
+    setCatalogError('')
     setItems([])
     setPackages([])
     setNetworkId('')
@@ -107,12 +110,16 @@ export function UtilityPurchasePanel() {
     requestCatalog(service).then((catalog) => {
       if (active) setItems(catalog)
     }).catch((error: unknown) => {
-      if (active) toast.error(error instanceof Error ? error.message : 'Options could not be loaded.')
+      if (active) {
+        const message = error instanceof Error ? error.message : 'Options could not be loaded.'
+        setCatalogError(message)
+        toast.error(message)
+      }
     }).finally(() => {
       if (active) setLoadingCatalog(false)
     })
     return () => { active = false }
-  }, [requestCatalog, service])
+  }, [catalogRetry, requestCatalog, service])
 
   useEffect(() => {
     if (service === 'DATA_PIN') {
@@ -124,10 +131,15 @@ export function UtilityPurchasePanel() {
       return
     }
     let active = true
+    setCatalogError('')
     requestCatalog(service, { providerId }).then((catalog) => {
       if (active) setPackages(catalog)
     }).catch((error: unknown) => {
-      if (active) toast.error(error instanceof Error ? error.message : 'Cable plans could not be loaded.')
+      if (active) {
+        const message = error instanceof Error ? error.message : 'Cable plans could not be loaded.'
+        setCatalogError(message)
+        toast.error(message)
+      }
     })
     return () => { active = false }
   }, [items, providerId, requestCatalog, service])
@@ -306,6 +318,12 @@ export function UtilityPurchasePanel() {
             <input className={inputClass} type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} required />
           </Field>
           {loadingCatalog && <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading options</div>}
+          {catalogError && (
+            <div role="alert" className="flex flex-col gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900 sm:flex-row sm:items-center sm:justify-between">
+              <span className="flex items-start gap-2"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />{catalogError}</span>
+              <Button type="button" variant="outline" onClick={() => setCatalogRetry((attempt) => attempt + 1)} disabled={loadingCatalog} className="shrink-0 border-rose-300">Try again</Button>
+            </div>
+          )}
 
           {service === 'AIRTIME' && <>
             <Field label="Network"><Select value={networkId} onChange={setNetworkId} options={items} placeholder="Choose network" /></Field>

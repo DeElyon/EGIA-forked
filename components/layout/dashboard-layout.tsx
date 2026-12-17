@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
 import { Sidebar } from '@/components/layout/sidebar'
-import { User, Download, X, Smartphone, CheckCircle, Menu, LogOut, ChevronDown, Settings } from 'lucide-react'
+import { User, Download, X, Smartphone, CheckCircle, Menu, LogOut, ChevronDown, Settings, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { DashboardRealtimeSync } from '@/components/realtime/DashboardRealtimeSync'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
@@ -44,6 +44,7 @@ export default function DashboardLayout({
 
   // Mobile sidebar drawer state
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
+  const [isDesktopSidebarVisible, setIsDesktopSidebarVisible] = useState(true)
   const [showUserMenu, setShowUserMenu] = useState(false)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [identityName, setIdentityName] = useState<string | null>(null)
@@ -234,7 +235,7 @@ export default function DashboardLayout({
   }[activeRole]
 
   return (
-    <div className="relative flex min-h-screen bg-slate-50 dark:bg-slate-950">
+    <div className="relative flex min-h-screen bg-transparent">
       {mounted && <DashboardRealtimeSync role={role} />}
       {mounted && activeRole === 'admin' && (
         <SchoolRenewalReminderWidget schoolId={schoolId || null} />
@@ -257,7 +258,7 @@ export default function DashboardLayout({
         role={isSidebarOpen ? 'dialog' : undefined}
         aria-modal={isSidebarOpen || undefined}
         aria-label={isSidebarOpen ? 'Navigation Menu' : undefined}
-        className={`lg:static lg:z-auto z-50 ${isSidebarOpen ? 'relative' : 'hidden lg:block'}`}
+        className={`z-50 lg:static lg:z-auto ${isSidebarOpen ? 'relative' : 'hidden lg:block'} ${isDesktopSidebarVisible ? '' : 'lg:hidden'}`}
       >
         <Sidebar role={activeRole} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       </div>
@@ -268,6 +269,16 @@ export default function DashboardLayout({
           className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90 sm:h-20 sm:px-6"
         >
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => setIsDesktopSidebarVisible((visible) => !visible)}
+              aria-label={isDesktopSidebarVisible ? 'Close sidebar' : 'Open sidebar'}
+              aria-expanded={isDesktopSidebarVisible}
+              aria-controls="mobile-sidebar-drawer"
+              className="hidden rounded-xl border border-slate-200 bg-white/80 p-2 text-slate-600 shadow-sm hover:bg-white focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-slate-700 dark:bg-slate-900/80 dark:text-slate-200 dark:hover:bg-slate-800 lg:inline-flex"
+            >
+              {isDesktopSidebarVisible ? <PanelLeftClose className="h-5 w-5" /> : <PanelLeftOpen className="h-5 w-5" />}
+            </button>
             {/* Hamburger Button for Mobile Drawer Toggle */}
             <button
               onClick={() => setIsSidebarOpen(true)}
@@ -370,7 +381,7 @@ export default function DashboardLayout({
 
         <main
           aria-hidden={isSidebarOpen || undefined}
-          className="relative flex-1 bg-slate-50/70 pb-[calc(6rem+env(safe-area-inset-bottom))] dark:bg-slate-950 lg:pb-0"
+          className="relative flex-1 bg-transparent pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0"
         >
           {mounted && <PermissionRequest />}
           {children}
