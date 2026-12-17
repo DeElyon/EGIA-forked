@@ -14,6 +14,14 @@ type ReferralOption = {
   reward: number
 }
 
+type ReferredPerson = {
+  id: string
+  kind: 'School' | 'User'
+  name: string
+  amount: string
+  registeredAt: string
+}
+
 export function ReferralSharePanel({
   schoolName,
   schoolCode,
@@ -23,6 +31,7 @@ export function ReferralSharePanel({
   paidRewards,
   pendingRewards,
   successfulReferrals,
+  referredPeople,
 }: {
   schoolName: string
   schoolCode: string
@@ -32,6 +41,7 @@ export function ReferralSharePanel({
   paidRewards: string
   pendingRewards: string
   successfulReferrals: number
+  referredPeople: ReferredPerson[]
 }) {
   const [kind, setKind] = useState('school')
   const [shareUrl, setShareUrl] = useState('')
@@ -123,6 +133,7 @@ export function ReferralSharePanel({
   if (!selected) return null
 
   return (
+    <div className="space-y-6">
     <section className="grid gap-8 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-8 lg:grid-cols-[minmax(0,1fr)_220px]">
       <div className="space-y-5">
         <div>
@@ -171,5 +182,33 @@ export function ReferralSharePanel({
         <p className="max-w-[200px] break-all text-[10px] leading-4 text-slate-500">{shareUrl}</p>
       </div>
     </section>
+    {referredPeople.length > 0 && (
+      <section className="rounded-2xl border border-emerald-100 bg-white p-5 shadow-sm sm:p-8">
+        <div className="mb-5">
+          <p className="text-sm font-semibold text-emerald-800">Successful referrals</p>
+          <h2 className="mt-2 text-2xl font-black tracking-tight text-slate-950">People and schools you referred</h2>
+          <p className="mt-2 text-sm leading-6 text-slate-600">Each successful registration appears here with the date and reward earned.</p>
+        </div>
+        <div className="divide-y divide-slate-200 border-y border-slate-200">
+          {referredPeople.map((person) => (
+            <article key={person.id} className="grid gap-3 py-5 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">{person.kind}</span>
+                  <h3 className="text-lg font-black text-slate-950">{person.name}</h3>
+                </div>
+                <p className="mt-2 text-sm font-semibold text-emerald-900">
+                  Congratulations! You earned ₦{Number(person.amount).toLocaleString('en-NG', { minimumFractionDigits: 2 })} for this successful registration.
+                </p>
+              </div>
+              <time dateTime={person.registeredAt} className="text-sm font-semibold text-slate-500">
+                {new Date(person.registeredAt).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}
+              </time>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+    </div>
   )
 }

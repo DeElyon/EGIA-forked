@@ -13,6 +13,7 @@ import { getSchoolByCodeAction } from '@/app/actions/school'
 import { Badge } from '@/components/ui/badge'
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator'
 import { RegistrationProgress } from '@/components/auth/RegistrationProgress'
+import { AppStatusOverlay } from '@/components/ui/app-status-overlay'
 
 export default function StudentRegistrationPage() {
   const [step, setStep] = useState(0)
@@ -49,6 +50,7 @@ export default function StudentRegistrationPage() {
   const [passportImage, setProfileImage] = useState<string | null>(null)
 
   const [loading, setLoading] = useState(false)
+  const [loadingStatus, setLoadingStatus] = useState<'account' | 'payment'>('account')
   const [error, setError] = useState<string | null>(null)
   const [showSuccessModal, setShowSuccessModal] = useState(false)
   const [isValidDate, setIsValidDate] = useState(false)
@@ -189,6 +191,7 @@ export default function StudentRegistrationPage() {
       return
     }
 
+    setLoadingStatus('account')
     setLoading(true)
 
     try {
@@ -223,6 +226,7 @@ export default function StudentRegistrationPage() {
         if (typeof fetchedId === 'string') studentId = fetchedId
       }
       if (!studentId) throw new Error('Registration record could not be loaded for payment.')
+      setLoadingStatus('payment')
       const payment = await initializeStudentRegistrationPayment(studentId)
       window.location.assign(payment.checkoutUrl)
     } catch (err: unknown) {
@@ -234,6 +238,7 @@ export default function StudentRegistrationPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-4 py-16">
+      <AppStatusOverlay status={loadingStatus} open={loading} />
       <div className="mb-10 flex items-center gap-2">
         <div className="bg-orange-600 p-2 rounded-lg">
           <GraduationCap className="text-white w-6 h-6" />

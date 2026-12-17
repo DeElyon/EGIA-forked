@@ -24,7 +24,8 @@ export function AnimatedErrorPopup({
         <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-rose-500 via-amber-500 to-rose-600" />
 
         <div className="flex items-start gap-4 pt-2">
-          <div className="p-3 bg-rose-100 rounded-2xl text-rose-600 shrink-0 animate-bounce">
+          <div className="relative p-3 bg-rose-100 rounded-2xl text-rose-600 shrink-0">
+            <span className="absolute -right-3 -top-4 text-3xl animate-bounce" aria-hidden="true">😿</span>
             <AlertTriangle className="w-8 h-8" />
           </div>
           <div className="space-y-1 flex-1">

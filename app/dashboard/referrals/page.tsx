@@ -1,5 +1,5 @@
 import { redirect } from 'next/navigation'
-import { and, eq, sql } from 'drizzle-orm'
+import { and, desc, eq, sql } from 'drizzle-orm'
 import DashboardLayout from '@/components/layout/dashboard-layout'
 import { ReferralSharePanel } from '@/components/referrals/referral-share-panel'
 import { requireDashboardRole } from '@/lib/auth/dashboard-access'
@@ -50,6 +50,30 @@ export default async function ReferralDashboardPage() {
     pending: sql<string>`coalesce(sum(case when ${referralReward.status} = 'PENDING' then ${referralReward.amount} else 0 end), 0)`,
     successful: sql<number>`count(*) filter (where ${referralReward.status} = 'PAID')`,
   }).from(referralReward).where(eq(referralReward.referralCodeId, referral.id))
+  const referredRows = await db.select({
+    id: referralReward.id,
+    amount: referralReward.amount,
+    rewardType: referralReward.rewardType,
+    completedAt: referralReward.completedAt,
+    createdAt: referralReward.createdAt,
+    referredSchoolName: school.name,
+    referredUserName: user.name,
+  }).from(referralReward)
+    .leftJoin(user, eq(referralReward.referredUserId, user.id))
+    .leftJoin(school, eq(referralReward.referredSchoolId, school.id))
+    .where(and(
+      eq(referralReward.referralCodeId, referral.id),
+      eq(referralReward.status, 'PAID'),
+    ))
+    .orderBy(desc(referralReward.completedAt))
+    .limit(100)
+  const referredPeople = referredRows.map((row) => ({
+    id: row.id,
+    kind: row.rewardType === 'SCHOOL_REGISTRATION' ? 'School' as const : 'User' as const,
+    name: row.referredSchoolName || row.referredUserName || 'Referred account',
+    amount: Number(row.amount).toFixed(2),
+    registeredAt: (row.completedAt || row.createdAt).toISOString(),
+  }))
   const layoutRole = isSchoolReferrer
     ? 'admin'
     : role === 'TEACHER' ? 'teacher' : role === 'PARENT' ? 'parent' : 'student'
@@ -66,6 +90,7 @@ export default async function ReferralDashboardPage() {
           paidRewards={Number(rewardStats?.paid || 0).toFixed(2)}
           pendingRewards={Number(rewardStats?.pending || 0).toFixed(2)}
           successfulReferrals={Number(rewardStats?.successful || 0)}
+          referredPeople={referredPeople}
         />
       </main>
     </DashboardLayout>

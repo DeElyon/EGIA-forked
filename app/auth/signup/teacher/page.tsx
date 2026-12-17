@@ -11,6 +11,8 @@ import { GraduationCap, Loader2, AlertCircle, User, CheckCircle2, BookOpen, Plus
 import { registerTeacher, getRegistrationSubjects } from '@/app/actions/auth-server'
 import { PasswordStrengthIndicator } from '@/components/auth/PasswordStrengthIndicator'
 import { RegistrationProgress } from '@/components/auth/RegistrationProgress'
+import { AppStatusOverlay } from '@/components/ui/app-status-overlay'
+import { AnimatedErrorPopup } from '@/components/ui/animated-error-popup'
 
 export default function TeacherSignUpPage() {
   const [step, setStep] = useState(0)
@@ -200,6 +202,14 @@ export default function TeacherSignUpPage() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-white flex flex-col justify-between p-4 sm:p-8 relative overflow-hidden perspective-[1200px]">
+      <AppStatusOverlay status="account" open={loading} />
+      {error && (
+        <AnimatedErrorPopup
+          title="Teacher account could not be created"
+          message={error}
+          onClose={() => setError(null)}
+        />
+      )}
       {/* Background Glow Lights */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none">
         <div className="absolute -top-40 -left-40 w-96 h-96 bg-teal-600/20 rounded-full blur-3xl animate-pulse"></div>
