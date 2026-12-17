@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { ArrowLeft, GraduationCap } from 'lucide-react'
 import { Footer } from '@/components/footer'
-import { SuperAdminBillPurchase } from '@/components/admin/super-admin-bill-purchase'
+import { UtilityPurchasePanel } from '@/components/utility/utility-purchase-panel'
 
 export const dynamic = 'force-dynamic'
 
@@ -26,7 +26,7 @@ export default function UtilityPage() {
             No EL LEARNERS account is needed. Enter your email and utility details, then pay securely with Paystack.
           </p>
         </div>
-        <SuperAdminBillPurchase role="guest" />
+        <UtilityPurchasePanel />
       </main>
       <Footer />
     </div>

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { directCouponRequest } from '@/lib/vtu/directcoupon'
+import { verifyElectricityMeter } from '@/lib/vtu/products'
 import { getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 
 const schema = z.object({
@@ -17,15 +17,8 @@ export async function POST(request: Request) {
   try {
     const actor = await getWalletContext()
     if (actor.role !== 'SUPER_ADMIN') return NextResponse.json({ error: 'Super Admin access is required.' }, { status: 403 })
-    const result = await directCouponRequest('/api/electricity?verify', {
-      method: 'POST',
-      body: {
-        provider_id: parsed.data.providerId,
-        meter_number: parsed.data.meterNumber,
-        type: parsed.data.meterType.toLowerCase(),
-      },
-    })
-    return NextResponse.json({ data: result.data }, { headers: { 'Cache-Control': 'no-store' } })
+    const data = await verifyElectricityMeter(parsed.data.providerId, parsed.data.meterNumber, parsed.data.meterType)
+    return NextResponse.json({ data }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Sign in as a Super Admin.' }, { status: 401 })

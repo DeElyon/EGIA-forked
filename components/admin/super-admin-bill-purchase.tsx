@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
-type Service = 'AIRTIME' | 'DATA' | 'ELECTRICITY' | 'CABLE' | 'TALKMORE' | 'EXAM_PIN'
+type Service = 'AIRTIME' | 'DATA' | 'ELECTRICITY' | 'CABLE' | 'EXAM_PIN'
 type CatalogItem = Record<string, unknown>
 type PurchaseRecord = {
   id: string
@@ -54,11 +54,10 @@ const serviceNames: Record<Service, string> = {
   DATA: 'Mobile data',
   ELECTRICITY: 'Electricity',
   CABLE: 'Cable TV',
-  TALKMORE: 'Talkmore',
   EXAM_PIN: 'Exam PINs',
 }
 
-const serviceLabels: Service[] = ['AIRTIME', 'DATA', 'ELECTRICITY', 'CABLE', 'TALKMORE', 'EXAM_PIN']
+const serviceLabels: Service[] = ['AIRTIME', 'DATA', 'ELECTRICITY', 'CABLE', 'EXAM_PIN']
 
 export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRole }) {
   const isSuperAdmin = role === 'super-admin'
@@ -118,14 +117,14 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
     try {
       const response = await fetch('/api/v1/admin/vtu/account', { cache: 'no-store' })
       const body = await readJsonResponse(response)
-      if (!response.ok) throw new Error(responseError(body, 'DirectCoupon balance could not be loaded.'))
+      if (!response.ok) throw new Error(responseError(body, 'SMEAPI balance could not be loaded.'))
       const balance = Number(body.walletBalance)
-      if (!Number.isFinite(balance) || balance < 0) throw new Error('DirectCoupon balance response is invalid.')
+      if (!Number.isFinite(balance) || balance < 0) throw new Error('SMEAPI balance response is invalid.')
       setProviderBalance(balance)
       setProviderBalanceError('')
     } catch (error) {
       setProviderBalance(null)
-      setProviderBalanceError(error instanceof Error ? error.message : 'DirectCoupon balance could not be loaded.')
+      setProviderBalanceError(error instanceof Error ? error.message : 'SMEAPI balance could not be loaded.')
     }
   }, [isSuperAdmin])
 
@@ -149,14 +148,12 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
   }, [requestCatalog, service])
 
   useEffect(() => {
-    if (!['CABLE', 'TALKMORE'].includes(service) || !providerId) {
+    if (service !== 'CABLE' || !providerId) {
       setPackages([])
       return
     }
     let active = true
-    const catalogRequest = service === 'TALKMORE'
-      ? requestCatalog(service, { networkId: providerId })
-      : requestCatalog(service, { providerId })
+    const catalogRequest = requestCatalog(service, { providerId })
     catalogRequest.then((catalog) => {
       if (active) setPackages(catalog)
     }).catch((error: unknown) => {
@@ -257,7 +254,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
 
   const amountPreview = useMemo(() => {
     if (service === 'DATA') return itemPrice(items.find((item) => itemId(item) === selectionId))
-    if (service === 'CABLE' || service === 'TALKMORE') return itemPrice(packages.find((item) => itemId(item) === selectionId))
+    if (service === 'CABLE') return itemPrice(packages.find((item) => itemId(item) === selectionId))
     if (service === 'EXAM_PIN') return itemPrice(packages[0]) * Number(quantity || 0)
     return Number(amount)
   }, [amount, items, packages, quantity, selectionId, service])
@@ -309,7 +306,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
       return
     }
     const paymentCopy = paymentMethod === 'PROVIDER_BALANCE'
-      ? 'This uses the Super Admin DirectCoupon provider balance.'
+      ? 'This uses the Super Admin SMEAPI provider balance.'
       : paymentMethod === 'WALLET' ? 'The amount will be deducted from your wallet.' : 'You will be redirected to Paystack.'
     if (!window.confirm(`Confirm ${serviceNames[service]} purchase${amountPreview > 0 ? ` for ₦${amountPreview.toLocaleString()}` : ''}? ${paymentCopy}`)) return
 
@@ -390,8 +387,8 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
   }
 
   const networkServices = service === 'AIRTIME'
-  const providerServices = service === 'ELECTRICITY' || service === 'CABLE' || service === 'TALKMORE'
-  const catalogForSelection = service === 'CABLE' || service === 'TALKMORE' || service === 'EXAM_PIN' ? packages : items
+  const providerServices = service === 'ELECTRICITY' || service === 'CABLE'
+  const catalogForSelection = service === 'CABLE' || service === 'EXAM_PIN' ? packages : items
   const selectedProduct = catalogForSelection.find((item) => itemId(item) === selectionId)
 
   return (
@@ -403,8 +400,8 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
               <CardTitle className="text-2xl font-black tracking-tight">Pay a bill</CardTitle>
               <CardDescription className="mt-2 max-w-xl text-slate-300">
                 {isGuest
-                  ? 'Buy airtime, data, electricity, cable TV, Talkmore, and exam PINs without creating an account. Pay securely through Paystack.'
-                  : `Buy airtime, data, electricity, cable TV, Talkmore, and exam PINs with your wallet or Paystack${isSuperAdmin ? ', or use the DirectCoupon provider balance.' : '.'}`}
+                  ? 'Buy airtime, data, electricity, cable TV, and exam PINs without creating an account. Pay securely through Paystack.'
+                  : `Buy airtime, data, electricity, cable TV, and exam PINs with your wallet or Paystack${isSuperAdmin ? ', or use the SMEAPI provider balance.' : '.'}`}
               </CardDescription>
             </div>
             <span className="rounded-2xl bg-violet-500/15 p-3 text-violet-200">
@@ -425,8 +422,8 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
             </a>
           </section>
           }
-          {isSuperAdmin && <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4" aria-label="DirectCoupon provider balance">
-            <p className="text-xs font-semibold text-violet-700">DirectCoupon provider balance</p>
+          {isSuperAdmin && <section className="rounded-2xl border border-violet-200 bg-violet-50 p-4" aria-label="SMEAPI provider balance">
+            <p className="text-xs font-semibold text-violet-700">SMEAPI provider balance</p>
             <p className="mt-1 text-xl font-black text-violet-950">{providerBalance === null ? 'Unavailable' : `₦${providerBalance.toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}</p>
             {providerBalanceError && <p className="mt-1 text-xs text-rose-700">{providerBalanceError}</p>}
           </section>}
@@ -482,8 +479,8 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                 )}
 
                 {providerServices && (
-                  <Field label={service === 'CABLE' ? 'TV provider' : service === 'TALKMORE' ? 'Talkmore network' : 'Electricity provider'}>
-                    <Select value={providerId} onChange={(value) => { setProviderId(value); setSelectionId(''); setVerifiedMeter(null) }} options={items} placeholder={service === 'TALKMORE' ? 'Choose a network' : 'Choose a provider'} />
+                  <Field label={service === 'CABLE' ? 'TV provider' : 'Electricity provider'}>
+                    <Select value={providerId} onChange={(value) => { setProviderId(value); setSelectionId(''); setVerifiedMeter(null) }} options={items} placeholder="Choose a provider" />
                   </Field>
                 )}
 
@@ -492,12 +489,6 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                     <Select value={selectionId} onChange={(value) => setSelectionId(value)} options={packages} placeholder="Choose a package" />
                   </Field>
                 )}
-                {service === 'TALKMORE' && providerId && (
-                  <Field label="Talkmore plan">
-                    <Select value={selectionId} onChange={(value) => setSelectionId(value)} options={packages} placeholder="Choose a plan" />
-                  </Field>
-                )}
-
                 {service === 'EXAM_PIN' && (
                   <>
                     <Field label="Exam board">
@@ -510,7 +501,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                   </>
                 )}
 
-                {(networkServices || service === 'DATA' || service === 'TALKMORE') && (
+                {(networkServices || service === 'DATA') && (
                   <Field label="Phone number">
                     <input className={inputClass} inputMode="tel" autoComplete="tel" maxLength={16} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="e.g. 08012345678" required />
                   </Field>
@@ -581,7 +572,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                           selected={paymentMethod === 'PROVIDER_BALANCE'}
                           onClick={() => setPaymentMethod('PROVIDER_BALANCE')}
                           icon={<Zap className="h-4 w-4" />}
-                          title="DirectCoupon balance"
+                          title="SMEAPI balance"
                           description="Use the provider account balance"
                         />}
                       </div>
@@ -595,7 +586,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
 
                 {items.length === 0 && !loadingCatalog && (
                   <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-                    No options were returned. Refresh the provider catalog or check the DirectCoupon configuration.
+                    No options were returned. Refresh the provider catalog or check the SMEAPI configuration.
                   </p>
                 )}
 
@@ -645,7 +636,7 @@ export function SuperAdminBillPurchase({ role = 'super-admin' }: { role?: BillRo
                   <div className="min-w-0">
                     <p className="truncate text-sm font-bold text-slate-900">{purchase.description || serviceNames[purchase.service as Service] || purchase.service}</p>
                     <p className="mt-1 text-xs text-slate-500">
-                      {purchase.recipientMasked || 'No recipient'} · {purchase.paymentMethod === 'WALLET' ? 'Wallet' : purchase.paymentMethod === 'PAYSTACK' ? 'Paystack' : isSuperAdmin && purchase.paymentMethod === 'PROVIDER_BALANCE' ? 'DirectCoupon balance' : 'Legacy'} · {new Date(purchase.createdAt).toLocaleString()}
+                      {purchase.recipientMasked || 'No recipient'} · {purchase.paymentMethod === 'WALLET' ? 'Wallet' : purchase.paymentMethod === 'PAYSTACK' ? 'Paystack' : isSuperAdmin && purchase.paymentMethod === 'PROVIDER_BALANCE' ? 'SMEAPI balance' : 'Legacy'} · {new Date(purchase.createdAt).toLocaleString()}
                     </p>
                     {purchase.amount && <p className="mt-1 text-sm font-semibold text-slate-700">₦{Number(purchase.amount).toLocaleString()}</p>}
                     {purchase.providerResult != null && (
@@ -821,11 +812,6 @@ function buildPurchaseBody(input: {
   const sum = Number(input.amount)
   if (input.service === 'AIRTIME') {
     return input.selectionId && input.phone && Number.isInteger(sum) ? { service: input.service, networkId: input.selectionId, phone: input.phone, amount: sum } : null
-  }
-  if (input.service === 'TALKMORE') {
-    return input.providerId && input.selectionId && input.phone
-      ? { service: input.service, networkId: input.providerId, planId: input.selectionId, phone: input.phone }
-      : null
   }
   if (input.service === 'DATA') {
     return input.selectionId && input.phone ? { service: input.service, planId: input.selectionId, phone: input.phone } : null
