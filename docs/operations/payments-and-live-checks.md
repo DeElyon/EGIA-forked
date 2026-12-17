@@ -25,7 +25,7 @@
 2. Enable the `charge.success` and `charge.failed` events.
 3. Confirm the production key belongs to the same Paystack account and currency configuration as the intended settlement account. The current fee flows validate `NGN`.
 4. Confirm transaction initialization sends callback URLs on the canonical deployment origin; redirects to a different origin are rejected.
-5. Apply `202612070001_platform_bill_purchases.sql` before enabling role bill purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
+5. Apply `202612070001_platform_bill_purchases.sql` and `202612170005_public_bill_guest_compat.sql` before enabling utility purchases. The compatibility migration makes `created_by` nullable and adds `payer_email` for guest utility purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
 
 ## Email and OTP setup
 
