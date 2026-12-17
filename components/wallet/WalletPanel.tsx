@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { ArrowDownToLine, Loader2, LockKeyhole, ShieldAlert, Wallet } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { estimatePaystackFeeNaira } from '@/lib/wallet/paystack-fees'
+import { AppStatusOverlay } from '@/components/ui/app-status-overlay'
 
 type WalletData = {
   role: 'TEACHER' | 'SCHOOL_ADMIN' | 'PARENT' | 'STUDENT' | 'SUPER_ADMIN'
@@ -83,6 +84,7 @@ export function WalletPanel() {
   const [bankChangePin, setBankChangePin] = useState('')
   const [otpMode, setOtpMode] = useState<'unlock' | 'reset' | null>(null)
   const [transactionCategory, setTransactionCategory] = useState<TransactionCategory>('All')
+  const [withdrawalStatus, setWithdrawalStatus] = useState<'processing' | 'success' | null>(null)
 
   const load = useCallback(async () => {
     setError('')
@@ -152,6 +154,7 @@ export function WalletPanel() {
       await action()
     } catch (submitError) {
       setError(submitError instanceof Error ? submitError.message : 'Wallet request failed.')
+      setWithdrawalStatus(null)
     } finally {
       setBusy(false)
     }
@@ -212,11 +215,14 @@ export function WalletPanel() {
 
   const withdraw = (event: FormEvent<HTMLFormElement>) => submit(event, async () => {
     const withdrawalAmount = Number(amount)
+    setWithdrawalStatus('processing')
     const result = await postJson('/api/v1/wallet/withdraw', { amount: withdrawalAmount, pin }, window.crypto.randomUUID())
     setMessage(`Withdrawal ${result.status?.toLowerCase() || 'submitted'}: ${formatNaira(withdrawalAmount)}. Fee: NGN 30.`)
     setAmount('')
     setPin('')
     await load()
+    setWithdrawalStatus('success')
+    window.setTimeout(() => setWithdrawalStatus(null), 1800)
   })
 
   const fundWallet = (event: FormEvent<HTMLFormElement>) => submit(event, async () => {
@@ -278,6 +284,12 @@ export function WalletPanel() {
 
   return (
     <section className="my-6 space-y-5 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-7" aria-label="Wallet">
+      <AppStatusOverlay
+        status={withdrawalStatus === 'processing' ? 'withdrawal' : 'success'}
+        open={withdrawalStatus !== null}
+        title={withdrawalStatus === 'success' ? 'Withdrawal successful' : undefined}
+        message={withdrawalStatus === 'success' ? 'Your wallet is updating now. Redirecting shortly...' : undefined}
+      />
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="mb-2 flex items-center gap-2 text-sm font-bold text-indigo-700 dark:text-indigo-300"><Wallet className="size-4" /> {data.role === 'SCHOOL_ADMIN' ? 'School wallet' : 'Wallet'}</div>

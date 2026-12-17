@@ -36,6 +36,7 @@ import {
   Building2,
   Shield,
   Activity,
+  Share2,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -102,6 +103,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       links: [
         { label: 'Overview', icon: LayoutDashboard, href: '/dashboard/admin/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
+        { label: 'Refer & earn', icon: Share2, href: '/dashboard/referrals' },
         { label: 'Students List', icon: Users, href: '/dashboard/admin/users/students/list' },
         { label: 'Teachers List', icon: User, href: '/dashboard/admin/users/teachers/list' },
         { label: 'Academics Control', icon: BookOpen, href: '/dashboard/admin/academics' },
@@ -127,6 +129,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       links: [
         { label: 'Overview', icon: LayoutDashboard, href: '/dashboard/teacher/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
+        { label: 'Refer & earn', icon: Share2, href: '/dashboard/referrals' },
         { label: 'My Classes', icon: School, href: '/dashboard/teacher/my-classes' },
         { label: 'Assessments Desk', icon: GraduationCap, href: '/dashboard/teacher/assessments/create' },
         { label: 'Attendance Registry', icon: Calendar, href: '/dashboard/teacher/attendance/mark' },
@@ -154,6 +157,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       links: [
         { label: 'Dashboard', icon: LayoutDashboard, href: '/dashboard/parent/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
+        { label: 'Refer & earn', icon: Share2, href: '/dashboard/referrals' },
         { label: 'My Children Profile', icon: Users, href: '/dashboard/parent/children/list' },
         { label: 'Parent Wallet', icon: Wallet, href: '/dashboard/parent/wallet' },
         { label: 'Buy Bills', icon: CreditCard, href: '/dashboard/parent/bills' },
@@ -177,6 +181,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       links: [
         { label: 'Dashboard Overview', icon: LayoutDashboard, href: '/dashboard/student/overview' },
         { label: 'Learn AI Chat', icon: Sparkles, href: '/dashboard/learn-ai' },
+        { label: 'Refer & earn', icon: Share2, href: '/dashboard/referrals' },
         { label: 'Learner Wallet', icon: Wallet, href: '/dashboard/student/wallet' },
         { label: 'Digital Library Desk', icon: BookOpen, href: '/dashboard/student/library' },
         { label: 'Video Lecture Rooms', icon: Video, href: '/dashboard/student/video-sessions' },

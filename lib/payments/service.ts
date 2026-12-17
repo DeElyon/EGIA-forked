@@ -17,6 +17,7 @@ import { paystackApiUrl } from '@/lib/payments/paystack-url'
 import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js'
 import { getSupabaseSecretKey, getSupabaseUrl } from '@/utils/supabase/config'
 import { sendSchoolAccountEmail } from '@/lib/mailer'
+import { completeMemberReferralInTransaction, completeSchoolReferral } from '@/lib/referrals'
 
 export { validPaystackSignature, validatePaystackWebhook, paystackAmountMatches }
 
@@ -84,6 +85,7 @@ async function activateInitialSchoolSubscription(schoolId: string) {
     registrationDueDate,
     updatedAt: paidAt,
   }).where(and(eq(school.id, schoolId), eq(school.paymentStatus, 'PENDING')))
+  await completeSchoolReferral(schoolId)
 }
 
 export async function createStudentPaymentRecord(params: {
@@ -1114,6 +1116,13 @@ export async function markPaymentSuccessful(paymentId: string, paystackRef?: str
           updatedAt: now,
         })
         .where(eq(student.id, updated[0].studentId))
+      const learner = await tx.query.student.findFirst({
+        where: eq(student.id, updated[0].studentId),
+        columns: { userId: true },
+      })
+      if (learner?.userId) {
+        await completeMemberReferralInTransaction(tx, learner.userId)
+      }
     }
 
     if (updated.length > 0) {

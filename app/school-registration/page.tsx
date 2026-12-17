@@ -68,6 +68,7 @@ export default function SchoolRegistrationPage() {
     allowParents: true,
     logo_url: '',
     logo_path: '',
+    referralCode: '',
   })
 
   const [selectedClasses, setSelectedClasses] = useState<string[]>([...AVAILABLE_CLASSES])
@@ -110,7 +111,10 @@ export default function SchoolRegistrationPage() {
   const [otpError, setOtpError] = useState('')
 
   useEffect(() => {
-    const reference = new URLSearchParams(window.location.search).get('reference')
+    const params = new URLSearchParams(window.location.search)
+    const referralCode = params.get('referralCode')?.trim().toUpperCase()
+    if (referralCode) setFormData((current) => ({ ...current, referralCode }))
+    const reference = params.get('reference')
     if (!reference) return
     window.history.replaceState({}, '', '/school-registration')
     let active = true

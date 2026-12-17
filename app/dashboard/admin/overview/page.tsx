@@ -38,6 +38,7 @@ export default async function AdminOverviewPage() {
     schoolName: 'EL LEARNERS ACADEMY',
     schoolCode: '',
     schoolId: null as string | null,
+    schoolLogoUrl: null as string | null,
     totalStudents: 0,
     totalTeachers: 0,
     revenue: '0',
@@ -177,7 +178,7 @@ export default async function AdminOverviewPage() {
          </div>
       </div>
 
-      {statsData.schoolCode && <SchoolSharePanel schoolName={statsData.schoolName} schoolCode={statsData.schoolCode} />}
+      {statsData.schoolCode && <SchoolSharePanel schoolName={statsData.schoolName} schoolCode={statsData.schoolCode} schoolLogoUrl={statsData.schoolLogoUrl} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8">
         {stats.filter(stat => canViewFinance || stat.label !== 'Revenue (Term)').map((stat, idx) => (

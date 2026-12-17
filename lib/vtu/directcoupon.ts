@@ -19,6 +19,7 @@ export function getDirectCouponConfig() {
   const baseUrl = new URL(process.env.DATA_BASE_URL || DEFAULT_BASE_URL)
   if (
     baseUrl.protocol !== 'https:' ||
+    baseUrl.hostname !== 'directcoupon.com.ng' ||
     baseUrl.username ||
     baseUrl.password ||
     baseUrl.pathname !== '/' ||

@@ -491,7 +491,7 @@ create table if not exists public.wallet_bank_account (
   encrypted_account_number text not null,
   account_number_last4 text not null,
   account_name text not null,
-  recipient_code text not null,
+  recipient_code text,
   is_active boolean not null default true,
   updated_at timestamptz not null default now()
 );

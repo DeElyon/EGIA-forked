@@ -19,7 +19,7 @@ export async function GET(request: Request) {
   try {
     return NextResponse.json({ success: true, ...await reconcilePendingWalletTransfers() })
   } catch (error) {
-    console.error('Paystack transfer reconciliation job failed.', error)
+    console.error('Korapay transfer reconciliation job failed.', error)
     return NextResponse.json({ error: 'Transfer reconciliation failed.' }, { status: 500 })
   }
 }

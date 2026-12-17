@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useRef } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,7 @@ export default function ParentSignUpPage() {
     phone: '',
     occupation: '',
     schoolCode: '',
+    referralCode: '',
     password: '',
     confirmPassword: ''
   })
@@ -62,6 +63,30 @@ export default function ParentSignUpPage() {
   const [schoolVerified, setSchoolVerified] = useState(false)
   const schoolLookupVersion = useRef(0)
   const router = useRouter()
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    const schoolCode = params.get('schoolCode')?.trim().toUpperCase()
+    const referralCode = params.get('referralCode')?.trim().toUpperCase()
+    if (referralCode) setFormData((current) => ({ ...current, referralCode }))
+    if (!schoolCode) return
+    setFormData((current) => ({ ...current, schoolCode, ...(referralCode ? { referralCode } : {}) }))
+    const version = ++schoolLookupVersion.current
+    void (async () => {
+      try {
+        const { getSchoolByCodeAction } = await import('@/app/actions/school')
+        const result = await getSchoolByCodeAction(schoolCode)
+        if (version !== schoolLookupVersion.current) return
+        setSchoolVerified(Boolean(result.success && result.school?.allowParents))
+        if (!result.success || !result.school?.allowParents) {
+          setError(result.school ? 'Parent registration is disabled by this school administration.' : 'Invalid School Registration Code.')
+        }
+      } catch {
+        if (version === schoolLookupVersion.current) setError('Could not verify the school code. Please try again.')
+      }
+    })()
+    return () => { schoolLookupVersion.current += 1 }
+  }, [])
 
   const advanceStep = () => {
     setError(null)

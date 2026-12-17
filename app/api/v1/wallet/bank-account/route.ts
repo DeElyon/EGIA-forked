@@ -1,4 +1,3 @@
-import { createCipheriv, randomBytes } from 'node:crypto'
 import bcrypt from 'bcryptjs'
 import { and, eq } from 'drizzle-orm'
 import { NextResponse } from 'next/server'
@@ -9,6 +8,7 @@ import { verifyWalletOtp } from '@/lib/wallet/otp'
 import { getPaystackSecret, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { rateLimit } from '@/lib/rate-limit'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { encryptWalletAccountNumber } from '@/lib/wallet/account-encryption'
 
 const schema = z.object({
   bankCode: z.string().trim().min(1).max(20),
@@ -23,18 +23,6 @@ type PaystackResponse<T> = {
   status?: boolean
   message?: string
   data?: T
-}
-
-function encryptAccountNumber(accountNumber: string) {
-  const encodedKey = process.env.WALLET_ENCRYPTION_KEY
-  if (!encodedKey) throw new Error('Wallet account encryption is not configured.')
-  const key = Buffer.from(encodedKey, 'base64')
-  if (key.length !== 32) throw new Error('WALLET_ENCRYPTION_KEY must be a base64-encoded 32-byte key.')
-
-  const iv = randomBytes(12)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
-  const ciphertext = Buffer.concat([cipher.update(accountNumber, 'utf8'), cipher.final()])
-  return [iv, cipher.getAuthTag(), ciphertext].map((part) => part.toString('base64url')).join('.')
 }
 
 async function paystackRequest<T>(url: string, secret: string, body?: Record<string, string>) {
@@ -108,20 +96,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The resolved account name changed. Verify the account again before saving.' }, { status: 409 })
     }
 
-    const recipient = await paystackRequest<{ recipient_code?: string }>(
-      paystackApiUrl('/transferrecipient'),
-      secret,
-      {
-        type: 'nuban',
-        name: accountName,
-        account_number: parsed.data.accountNumber,
-        bank_code: bank.code,
-        currency: 'NGN',
-      },
-    )
-    if (!recipient?.recipient_code) throw new Error('The payout provider did not return a bank recipient.')
-
-    const encryptedAccountNumber = encryptAccountNumber(parsed.data.accountNumber)
+    const encryptedAccountNumber = encryptWalletAccountNumber(parsed.data.accountNumber)
     await db.insert(walletBankAccount).values({
       userId: context.userId,
       bankCode: bank.code,
@@ -129,7 +104,7 @@ export async function POST(request: Request) {
       encryptedAccountNumber,
       accountNumberLast4: parsed.data.accountNumber.slice(-4),
       accountName,
-      recipientCode: recipient.recipient_code,
+      recipientCode: null,
       isActive: true,
       updatedAt: new Date(),
     }).onConflictDoUpdate({
@@ -140,7 +115,7 @@ export async function POST(request: Request) {
         encryptedAccountNumber,
         accountNumberLast4: parsed.data.accountNumber.slice(-4),
         accountName,
-        recipientCode: recipient.recipient_code,
+        recipientCode: null,
         isActive: true,
         updatedAt: new Date(),
       },

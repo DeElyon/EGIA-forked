@@ -5,11 +5,15 @@
 - `PAYSTACK_SECRET_KEY`: keep server-side only. Use the test key outside production and the live key only in production.
 - `PAYSTACK_PUBLIC_KEY`: only expose the public key to the browser if the selected checkout flow requires it; hosted checkout uses the secret key server-side.
 - `PAYSTACK_BASE_URL`: optional API origin; default to `https://api.paystack.co`.
+- `KORAPAY_SECRET_KEY`: server-only secret key for payout/disbursement requests. Korapay is used only for wallet withdrawals and payouts.
+- `KORAPAY_BASE_URL`: optional official Korapay merchant API origin; default to `https://api.korapay.com/merchant`.
 - `ENROLLMENT_UNIT_AMOUNT_NGN`: enrollment unit charge, `2161.25` NGN per pupil.
 - `BULK_DEFAULT_PASSWORD`: temporary password for bulk-created accounts; default is `default123`, and deploys should set this in the secret store.
 - `BCRYPT_ROUNDS`: password hash work factor (spec default `12`) when bcrypt hashing is used by the auth adapter.
 - `NEXT_SITE_URL` or `NEXT_PUBLIC_SITE_URL`: set to the canonical HTTPS app origin in production. Paystack callbacks are restricted to this origin.
 - `VTU_PAYLOAD_ENCRYPTION_KEY`: server-only 32-byte AES-256 key encoded as 64 hex characters. Generate with `openssl rand -hex 32`; keep it stable and back it up in the deployment secret store because it encrypts provider instructions until a successful Paystack payment is fulfilled.
+- `DATA_API` or `DIRECTCOUPON_TOKEN`: server-only DirectCoupon/Data API token used for airtime, data, electricity, cable, Talkmore, and exam-PIN catalog/pricing and fulfillment.
+- `DATA_BASE_URL`: optional official DirectCoupon HTTPS origin; default to `https://directcoupon.com.ng`.
 - Supabase server credentials and database URL: configure through the deployment secret store. Never expose the service role key to browser code.
 - Learn AI additionally needs `GROQ_API_KEY` (or the supported `GROQ_AI_API` fallback). AI can be disabled with the `disable_ai` feature flag.
 
@@ -20,6 +24,13 @@
 3. Confirm the production key belongs to the same Paystack account and currency configuration as the intended settlement account. The current fee flows validate `NGN`.
 4. Confirm transaction initialization sends callback URLs on the canonical deployment origin; redirects to a different origin are rejected.
 5. Apply `202612070001_platform_bill_purchases.sql` before enabling role bill purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
+
+## Korapay dashboard setup
+
+1. Set the payout webhook URL to `https://goodnews-app-mu.vercel.app/api/webhooks/korapay`.
+2. Configure the payout webhook for `transfer.success` and `transfer.failed`.
+3. Use the same `KORAPAY_SECRET_KEY` in the dashboard API configuration and deployment secret store. The webhook verifies `x-korapay-signature` with HMAC SHA256 over the JSON `data` object.
+4. Apply `202612170001_korapay_payouts.sql` before enabling Korapay payouts.
 
 ## Supabase setup
 
@@ -40,9 +51,9 @@
 - Successful manual and Paystack payments create in-app notification rows and attempt FCM push to the student and linked parent. Confirm FCM credentials and device tokens in staging; delivery failures are logged separately and do not roll back a confirmed payment.
 - Successful student fees, school registration charges, teacher salaries, and airtime/data requests are written to `transaction_ledger`; role dashboards refresh those entries from Supabase Realtime and offer CSV downloads.
 - The pending/failed school-admin payment lock initializes Paystack Checkout directly and remains visible until the school payment status is confirmed as paid. The Paystack return modal obtains the school code from the verified school record.
-- Wallet payout destinations are resolved with Paystack before confirmation, re-resolved before recipient creation, and account numbers are encrypted at rest. Changing an existing destination requires the wallet PIN and an emailed one-time code.
-- Wallet transfers remain reserved while Paystack reports a pending/uncertain result. The `transfer.success`, `transfer.failed`, and `transfer.reversed` webhook events are idempotently finalized; failed or reversed payouts return the debit to the wallet.
-- GitHub Actions invokes `/api/cron/paystack-transfers` every five minutes. Configure `CRON_SECRET` as a repository secret and `VERCEL_URL` as a repository variable; the job verifies provider status before changing a pending payout.
+- Wallet payout destinations are resolved with Paystack for account-name verification, while Korapay performs the actual payout. Account numbers are encrypted at rest. Changing an existing destination requires the wallet PIN and an emailed one-time code.
+- Wallet transfers remain reserved while Korapay reports a pending/uncertain result. The payout reconciliation job verifies each pending Korapay transaction; failed payouts return the debit to the wallet.
+- GitHub Actions invokes `/api/cron/korapay-transfers` every five minutes. Configure `CRON_SECRET` as a repository secret and `VERCEL_URL` as a repository variable; the job verifies provider status before changing a pending payout.
 - A paid student-registration batch exposes a one-time credentials CSV to the batch creator's school administrators or a Super Admin. The CSV is generated from the batch's validated account list and `BULK_DEFAULT_PASSWORD`; the password is not written into the batch payload.
 
 ## Wallet funding fee reconciliation
@@ -56,7 +67,7 @@
 | --- | --- | --- |
 | 1 | Withdrawal below ₦1,000 | API returns 400. |
 | 2 | Withdraw ₦1,000 with a ₦1,030 wallet balance | Wallet reaches ₦0; bank payout is ₦1,000 and fee is ₦30. |
-| 3 | Duplicate withdrawal idempotency key | Second request returns 409 and only one Paystack transfer is created. |
+| 3 | Duplicate withdrawal idempotency key | Second request returns 409 and only one Korapay payout is created. |
 | 4 | Three incorrect PIN attempts | Withdrawal PIN locks for 15 minutes, response is 429, and security email is sent. |
 | 5 | Wallet lock via email link | Wallet becomes locked and withdrawals return 403. |
 | 6 | Concurrent withdrawals exceed balance | Row locking prevents overspending. |
@@ -65,8 +76,8 @@
 | 9 | Cross-school wallet reference | API returns 403. |
 | 10 | Invalid bank account resolution | API returns 400 and saves no bank or recipient data. |
 | 11 | Withdrawal without verified bank | API returns 400 with a bank verification instruction. |
-| 12 | Paystack transfer succeeds | Wallet debit and transfer become successful; bank receives requested payout. |
-| 13 | Paystack transfer fails | Debit is reversed atomically and transfer becomes failed. |
+| 12 | Korapay payout succeeds | Wallet debit and transfer become successful; bank receives requested payout. |
+| 13 | Korapay payout fails | Debit is reversed atomically and transfer becomes failed. |
 | 14 | Transfer request times out | Transfer remains pending until reconciliation; no automatic refund or duplicate payout. |
 | 15 | Tampered deposit callback | Wallet remains uncredited; Paystack verification is authoritative. |
 | 16 | ₦5,000 requested, ₦175 fee, ₦5,175 charged | Verification accepts the total only when charged kobo equals requested kobo plus Paystack's fee (and `requested_amount`, when present, equals requested kobo); credit exactly ₦5,000. A mismatch receives no credit. |

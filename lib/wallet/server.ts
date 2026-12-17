@@ -145,7 +145,7 @@ export async function getOrCreateUserWallet(userId: string, schoolId: string) {
 
 export function getPaystackSecret() {
   const secret = process.env.PAYSTACK_SECRET_KEY
-  if (!secret) throw new Error('Wallet payout services are not configured.')
+  if (!secret) throw new Error('Paystack pay-in services are not configured.')
   return secret
 }
 
