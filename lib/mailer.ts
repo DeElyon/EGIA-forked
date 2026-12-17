@@ -23,8 +23,8 @@ export function emailShell(title: string, content: string, footer = 'EL Learners
 export function getTransporter() {
   if (cachedTransporter) return cachedTransporter;
 
-  const user = process.env.GMAIL_USER;
-  const pass = process.env.GMAIL_APP_PASSWORD;
+  const user = process.env.GMAIL_USER?.trim();
+  const pass = process.env.GMAIL_APP_PASSWORD?.replace(/\s/g, '');
 
   if (!user || !pass) {
     throw new Error("Missing required email environment variables: GMAIL_USER and GMAIL_APP_PASSWORD must be set.");
@@ -41,13 +41,14 @@ export function getTransporter() {
     pool: true,
     maxConnections: 3,
     maxMessages: 100,
+    tls: { rejectUnauthorized: true },
   });
 
   return cachedTransporter;
 }
 
 export async function sendOtpEmail(to: string, otp: string) {
-  const user = process.env.GMAIL_USER;
+  const user = process.env.GMAIL_USER?.trim();
   if (!user) {
     throw new Error("Missing required email environment variable: GMAIL_USER must be set.");
   }
@@ -67,7 +68,7 @@ export async function sendOtpEmail(to: string, otp: string) {
 }
 
 export async function sendWalletLockSecurityEmail(params: { to: string; name: string; token: string }) {
-  const sender = process.env.GMAIL_USER
+  const sender = process.env.GMAIL_USER?.trim()
   if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
   const lockUrl = `${getPublicSiteUrl()}/lock-wallet?token=${encodeURIComponent(params.token)}`
   const safeName = escapeHtml(params.name)
@@ -86,7 +87,7 @@ export async function sendWalletLockSecurityEmail(params: { to: string; name: st
 }
 
 export async function sendWalletEventEmail(params: { to: string; name: string; subject: string; message: string }) {
-  const sender = process.env.GMAIL_USER
+  const sender = process.env.GMAIL_USER?.trim()
   if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
   const name = escapeHtml(params.name)
   const message = escapeHtml(params.message)
@@ -136,7 +137,7 @@ export async function sendSchoolAccountEmail(params: {
   temporaryPassword?: string
   approved?: boolean
 }) {
-  const sender = process.env.GMAIL_USER
+  const sender = process.env.GMAIL_USER?.trim()
   if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
 
   const name = escapeHtml(params.name)
@@ -184,7 +185,7 @@ export async function sendSchoolAccountEmail(params: {
 }
 
 export async function sendPasswordChangedEmail(params: { to: string; name: string }) {
-  const sender = process.env.GMAIL_USER
+  const sender = process.env.GMAIL_USER?.trim()
   if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
   const name = escapeHtml(params.name)
   await getTransporter().sendMail({
@@ -197,7 +198,7 @@ export async function sendPasswordChangedEmail(params: { to: string; name: strin
 }
 
 export async function sendInstitutionTransferApprovalEmail(params: { to: string; name: string; schoolName: string; location: string }) {
-  const sender = process.env.GMAIL_USER
+  const sender = process.env.GMAIL_USER?.trim()
   if (!sender) throw new Error('Missing required email environment variable: GMAIL_USER must be set.')
   const safe = { name: escapeHtml(params.name), schoolName: escapeHtml(params.schoolName), location: escapeHtml(params.location) }
   const signInUrl = `${getPublicSiteUrl()}/sign-in`

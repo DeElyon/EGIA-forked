@@ -98,7 +98,7 @@ export async function sendFCMOtp(params: {
   userId: string;
   title?: string;
   otpCode: string;
-  type: 'SCHOOL_REGISTRATION' | 'FORGOT_PASSWORD' | 'CHANGE_PASSWORD';
+  type: 'SCHOOL_REGISTRATION' | 'FORGOT_PASSWORD' | 'CHANGE_PASSWORD' | 'WALLET_UNLOCK' | 'WALLET_PIN_RESET' | 'WALLET_BANK_CHANGE';
 }): Promise<{ sent: boolean; tokenCount: number }> {
   const title = params.title || `Verification Code for ${params.type.replace('_', ' ')}`;
   const body = `Your verification OTP code is: ${params.otpCode}. Do not share this code with anyone.`;

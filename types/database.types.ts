@@ -103,6 +103,7 @@ export interface StudentRow extends PublicRow {
   firstname: string;
   middlename?: string | null;
   lastname: string;
+  phoneNumber?: string | null;
   dateOfBirth?: string | null;
   dateOfResumption?: string | null;
   gender?: string | null;

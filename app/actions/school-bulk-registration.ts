@@ -305,7 +305,7 @@ async function createAuthUsers(records: ProvisionedUser[]) {
   return { admin, created }
 }
 
-async function startBatchCheckout(batchId: string, reference: string, customerEmail: string, customerName: string, schoolName: string, schoolId: string, amount: number) {
+async function startBatchCheckout(batchId: string, reference: string, customerEmail: string, customerName: string, customerPhone: string, schoolName: string, schoolId: string, amount: number) {
   try {
     await db.insert(transactions).values({
       id: randomUUID(),
@@ -314,6 +314,7 @@ async function startBatchCheckout(batchId: string, reference: string, customerEm
       currency: 'NGN',
       customerEmail,
       customerName,
+      customerPhone,
       description: `Registration fees for ${schoolName} students`,
       metadata: { paymentType: 'SCHOOL_BULK_REGISTRATION', batchId, schoolId },
       status: 'pending',
@@ -326,6 +327,7 @@ async function startBatchCheckout(batchId: string, reference: string, customerEm
       description: `Registration fee: ${amount / (2_000 + SCHOOL_REGISTRATION_PROCESSING_FEE_NGN)} students at ${schoolName}`,
       customerEmail,
       customerName,
+      customerPhone,
       schoolId,
       metadata: { paymentType: 'SCHOOL_BULK_REGISTRATION', batchId, schoolId },
     })
@@ -633,7 +635,7 @@ export async function registerSchoolMembersInBulk(input: unknown, schoolSelectio
 
   const checkoutUrl = studentRows.length
     ? await startBatchCheckout(
-      batchId, paymentReference, actor.email || '', actor.name || schoolRecord.adminName,
+      batchId, paymentReference, actor.email || '', actor.name || schoolRecord.adminName, schoolRecord.adminPhone,
       schoolRecord.name, schoolId, totalAmount,
     )
     : null
@@ -686,7 +688,7 @@ export async function retrySchoolRegistrationBatchPaymentAction(
     .where(and(eq(student.schoolId, schoolRecord.id), inArray(student.id, batch.studentIds as string[])))
 
   const checkoutUrl = await startBatchCheckout(
-    batch.id, paymentReference, actor.email || '', actor.name || schoolRecord.adminName,
+    batch.id, paymentReference, actor.email || '', actor.name || schoolRecord.adminName, schoolRecord.adminPhone,
     schoolRecord.name, schoolRecord.id, Number(batch.amount),
   )
   if (!checkoutUrl) throw new Error('Payment could not be started. The registration batch remains eligible for retry.')

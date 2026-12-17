@@ -60,6 +60,9 @@ export async function POST(request: Request) {
     if (!bankAccount) {
       return NextResponse.json({ error: 'Add and verify a bank account before withdrawing.' }, { status: 400 })
     }
+    if (!context.phone) {
+      return NextResponse.json({ error: 'Add your phone number to your profile before withdrawing.' }, { status: 400 })
+    }
 
     let manuallyLocked = false
     let temporarilyLocked = false
@@ -194,6 +197,7 @@ export async function POST(request: Request) {
         accountNumber,
         customerName: context.name,
         customerEmail: context.email,
+        customerPhone: context.phone,
         narration: `EL Learners wallet withdrawal (${context.role})`,
       })
       if (result.status === 'failed') {

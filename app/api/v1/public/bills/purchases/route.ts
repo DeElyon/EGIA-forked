@@ -82,7 +82,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Paystack is not configured.' }, { status: 503 })
     }
     const siteUrl = process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || new URL(request.url).origin
-    const callbackUrl = `${siteUrl.replace(/\/$/, '')}/vtu?reference=${encodeURIComponent(reference)}`
+    const callbackUrl = `${siteUrl.replace(/\/$/, '')}/utility?reference=${encodeURIComponent(reference)}`
     try {
       const response = await fetch(paystackApiUrl('/transaction/initialize'), {
         method: 'POST',

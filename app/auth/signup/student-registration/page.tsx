@@ -27,6 +27,7 @@ export default function StudentRegistrationPage() {
     lastName: '',
     gender: 'Male',
     email: '',
+    phoneNumber: '',
     class: 'JSS1',
     department: 'SCIENCE',
     password: '',
@@ -151,7 +152,7 @@ export default function StudentRegistrationPage() {
   const advanceStep = () => {
     setError(null)
     if (step === 0 && (!formData.schoolCode.trim() || !schoolDetails || schoolError)) return setError('Enter a valid school registration code to continue.')
-    if (step === 1 && (!formData.firstName.trim() || !formData.lastName.trim() || !formData.dateOfBirth || !formData.dateOfResumption || !formData.email.trim() || !passportImage)) return setError('Complete the required student details and add a passport photo to continue.')
+    if (step === 1 && (!formData.firstName.trim() || !formData.lastName.trim() || !formData.dateOfBirth || !formData.dateOfResumption || !formData.email.trim() || !formData.phoneNumber.trim() || !passportImage)) return setError('Complete the required student details, phone number and passport photo to continue.')
     if (step === 2 && subjectsDone.length === 0) return setError('Select or add at least one subject to continue.')
     if (step === 3 && (formData.password.length < 8 || formData.password !== formData.confirmPassword)) return setError(formData.password.length < 8 ? 'Password must be at least 8 characters long.' : 'Passwords do not match.')
     setStep(value => Math.min(steps.length - 1, value + 1))
@@ -201,6 +202,7 @@ export default function StudentRegistrationPage() {
         middleName: formData.middleName.trim(),
         lastName: formData.lastName.trim(),
         email: formData.email.trim().toLowerCase(),
+        phoneNumber: formData.phoneNumber.trim(),
         schoolCode: formData.schoolCode.trim().toUpperCase(),
         department: isSeniorClass ? (formData.department || 'SCIENCE') : 'GENERAL',
         subjectsDone: subjectsDone.map(s => s.trim()),
@@ -533,6 +535,20 @@ export default function StudentRegistrationPage() {
                   />
                 </div>
               )}
+
+              <div className="space-y-2">
+                <Label htmlFor="phoneNumber" className="text-[10px] font-black uppercase text-slate-400 tracking-widest ml-1">Phone Number *</Label>
+                <Input
+                  id="phoneNumber"
+                  type="tel"
+                  inputMode="tel"
+                  placeholder="e.g. 08012345678"
+                  value={formData.phoneNumber}
+                  onChange={e => setFormData({ ...formData, phoneNumber: e.target.value })}
+                  required
+                  className="h-12 rounded-xl border-slate-800 bg-slate-950 text-white"
+                />
+              </div>
 
               {/* Department & Real-Time Subjects Done Selection */}
               <div className="space-y-3 p-4 bg-slate-950 rounded-2xl border border-slate-800">

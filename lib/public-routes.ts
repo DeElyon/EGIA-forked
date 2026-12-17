@@ -1,5 +1,7 @@
 export const PUBLIC_ROUTES = [
   '/',
+  '/utility',
+  '/vtu',
   '/school-registration',
   '/auth/signin',
   '/auth/signup',

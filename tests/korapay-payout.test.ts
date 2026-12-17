@@ -58,6 +58,7 @@ test('Korapay single payout sends the bank account and returns processing status
         accountNumber: '0123456789',
         customerName: 'Test User',
         customerEmail: 'test@example.com',
+        customerPhone: '+2348012345678',
         narration: 'Wallet withdrawal',
       })
       assert.equal(result.status, 'processing')
@@ -66,6 +67,7 @@ test('Korapay single payout sends the bank account and returns processing status
       assert.equal(body.destination.bank_account.bank, '033')
       assert.equal(body.destination.bank_account.account, '0123456789')
       assert.equal(body.destination.amount, '1000.00')
+      assert.equal(body.destination.customer.phone, '+2348012345678')
     } finally {
       globalThis.fetch = previousFetch
     }
@@ -87,6 +89,7 @@ test('Korapay client errors are definite payout rejections', async () => {
         accountNumber: '0123456789',
         customerName: 'Test User',
         customerEmail: 'test@example.com',
+        customerPhone: '+2348012345678',
         narration: 'Wallet withdrawal',
       }), (error: unknown) => {
         assert.ok(error instanceof KorapayPayoutError)
@@ -109,6 +112,7 @@ test('Korapay client errors are definite payout rejections', async () => {
               accountNumber: '0123456789',
               customerName: 'Test User',
               customerEmail: 'test@example.com',
+              customerPhone: '+2348012345678',
               narration: 'Wallet withdrawal',
             }), (error: unknown) => {
               assert.ok(error instanceof KorapayPayoutError)

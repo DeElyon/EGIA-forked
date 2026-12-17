@@ -4,7 +4,8 @@ import { auth } from '@/lib/auth'
 import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 import { getSchoolSubscriptionState } from '@/lib/auth/school-subscription'
 import { db } from '@/lib/db'
-import { school, student, teacher, user, walletAccount } from '@/lib/db/schema'
+import { parent, school, student, teacher, user, walletAccount } from '@/lib/db/schema'
+import { formatFullName } from '@/lib/user/name'
 
 export type WalletRole = 'TEACHER' | 'SCHOOL_ADMIN' | 'PARENT' | 'STUDENT' | 'SUPER_ADMIN'
 
@@ -26,22 +27,55 @@ export async function getWalletContext() {
 
   const profile = await db.query.user.findFirst({
     where: eq(user.id, session.user.id),
-    columns: { schoolId: true, email: true },
+    columns: { schoolId: true, email: true, name: true },
   })
   let schoolId = session.user.schoolId || profile?.schoolId || null
+  let name = profile?.name || session.user.name || 'EL Learners user'
+  let phone = ''
 
   if (normalizedRole === 'TEACHER') {
     const record = await db.query.teacher.findFirst({
       where: eq(teacher.userId, session.user.id),
-      columns: { schoolId: true },
+      columns: { schoolId: true, firstName: true, lastName: true, phoneNumber: true },
     })
     schoolId = record?.schoolId || schoolId
+    name = formatFullName({ firstName: record?.firstName, lastName: record?.lastName }) || name
+    phone = record?.phoneNumber || ''
+  } else if (normalizedRole === 'PARENT') {
+    const record = await db.query.parent.findFirst({
+      where: eq(parent.userId, session.user.id),
+      columns: { schoolId: true, firstName: true, lastName: true, phoneNumber: true },
+    })
+    schoolId = record?.schoolId || schoolId
+    name = formatFullName({ firstName: record?.firstName, lastName: record?.lastName }) || name
+    phone = record?.phoneNumber || ''
   } else if (normalizedRole === 'STUDENT') {
     const record = await db.query.student.findFirst({
       where: eq(student.userId, session.user.id),
-      columns: { schoolId: true },
+      columns: { schoolId: true, firstName: true, middleName: true, lastName: true, parentId: true },
     })
     schoolId = record?.schoolId || schoolId
+    name = formatFullName({
+      firstName: record?.firstName,
+      middleName: record?.middleName,
+      lastName: record?.lastName,
+    }) || name
+    if (record?.parentId) {
+      const linkedParent = await db.query.parent.findFirst({
+        where: eq(parent.id, record.parentId),
+        columns: { phoneNumber: true },
+      })
+      phone = linkedParent?.phoneNumber || ''
+    }
+  } else if (normalizedRole === 'SCHOOL_ADMIN') {
+    const record = schoolId
+      ? await db.query.school.findFirst({
+        where: eq(school.id, schoolId),
+        columns: { adminName: true, adminPhone: true },
+      })
+      : null
+    name = record?.adminName || name
+    phone = record?.adminPhone || ''
   }
 
   // Super Admin personal wallets are platform-level: schoolId may be null.
@@ -61,7 +95,8 @@ export async function getWalletContext() {
     email: profile?.email || session.user.email || '',
     role: normalizedRole,
     schoolId,
-    name: session.user.name || 'EL Learners user',
+    name,
+    phone,
   }
 }
 

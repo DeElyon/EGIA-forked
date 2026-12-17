@@ -7,6 +7,8 @@
 - `PAYSTACK_BASE_URL`: optional API origin; default to `https://api.paystack.co`.
 - `KORAPAY_SECRET_KEY`: server-only secret key for payout/disbursement requests. Korapay is used only for wallet withdrawals and payouts.
 - `KORAPAY_BASE_URL`: optional official Korapay merchant API origin; default to `https://api.korapay.com/merchant`.
+- `GMAIL_USER`: Gmail account used by Nodemailer for OTP and account emails.
+- `GMAIL_APP_PASSWORD`: Gmail app password for the configured account. Spaces are normalized by the mailer.
 - `ENROLLMENT_UNIT_AMOUNT_NGN`: enrollment unit charge, `2161.25` NGN per pupil.
 - `BULK_DEFAULT_PASSWORD`: temporary password for bulk-created accounts; default is `default123`, and deploys should set this in the secret store.
 - `BCRYPT_ROUNDS`: password hash work factor (spec default `12`) when bcrypt hashing is used by the auth adapter.
@@ -24,6 +26,13 @@
 3. Confirm the production key belongs to the same Paystack account and currency configuration as the intended settlement account. The current fee flows validate `NGN`.
 4. Confirm transaction initialization sends callback URLs on the canonical deployment origin; redirects to a different origin are rejected.
 5. Apply `202612070001_platform_bill_purchases.sql` before enabling role bill purchases. Teacher, school-admin, and parent bill purchases require `VTU_PAYLOAD_ENCRYPTION_KEY` so provider instructions and delivered PINs/codes are encrypted at rest; Paystack checkout also requires the Paystack secret. Wallet purchases use the role's own or school wallet, require its PIN, and keep funds reserved when a provider outcome is uncertain.
+
+## Email and OTP setup
+
+1. Configure `GMAIL_USER` and `GMAIL_APP_PASSWORD` in the deployment secret store.
+2. Confirm Gmail is configured for SMTP on port 465 with an app password.
+3. General OTP, password-reset OTP, school-registration OTP, and wallet-security OTP use Nodemailer first. Wallet-security OTP falls back to FCM when email delivery fails.
+4. OTP records are stored in PostgreSQL and cached locally for fast verification; codes expire after 10 minutes and are one-time use.
 
 ## Korapay dashboard setup
 

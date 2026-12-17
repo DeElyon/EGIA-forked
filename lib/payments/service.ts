@@ -18,13 +18,15 @@ import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js
 import { getSupabaseSecretKey, getSupabaseUrl } from '@/utils/supabase/config'
 import { sendSchoolAccountEmail } from '@/lib/mailer'
 import { completeMemberReferralInTransaction, completeSchoolReferral } from '@/lib/referrals'
+import { formatFullName } from '@/lib/user/name'
 
 export { validPaystackSignature, validatePaystackWebhook, paystackAmountMatches }
 
 export interface InitializePaymentParams {
   amount: number // In Naira
   customerEmail: string
-  customerName?: string
+  customerName: string
+  customerPhone: string
   currency?: string
   reference?: string
   studentId?: string
@@ -172,6 +174,12 @@ export async function initializePaystackPayment(params: InitializePaymentParams)
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(params.customerEmail)) {
     throw new Error('A valid payer email address is required.')
   }
+  if (!params.customerName.trim()) {
+    throw new Error('A full payer name is required.')
+  }
+  if (!/^\+?[0-9]{10,15}$/.test(params.customerPhone.trim())) {
+    throw new Error('A valid payer phone number is required.')
+  }
   if (params.currency && params.currency.toUpperCase() !== 'NGN') {
     throw new Error('This payment flow only supports NGN.')
   }
@@ -224,7 +232,8 @@ export async function initializePaystackPayment(params: InitializePaymentParams)
       callback_url: redirectUrl,
       metadata: {
         ...(params.metadata || {}),
-        customer_name: params.customerName || 'Customer',
+        customer_name: params.customerName.trim(),
+        customer_phone: params.customerPhone.trim(),
         student_id: params.studentId,
         fee_type: params.feeType,
         school_id: params.schoolId,
@@ -232,7 +241,12 @@ export async function initializePaystackPayment(params: InitializePaymentParams)
           {
             display_name: 'Customer Name',
             variable_name: 'customer_name',
-            value: params.customerName || 'Customer',
+            value: params.customerName.trim(),
+          },
+          {
+            display_name: 'Customer Phone',
+            variable_name: 'customer_phone',
+            value: params.customerPhone.trim(),
           },
           ...(params.feeType ? [{
             display_name: 'Fee Type',
@@ -711,7 +725,7 @@ export async function completeSchoolRegistrationBatch(reference: string, outcome
           id: randomUUID(), schoolId: batch.schoolId, studentId: enrolledStudent.id, parentId: enrolledStudent.parentId,
           amount: '2161.25', feeType: 'registration', paymentMethod: 'PAYSTACK', transactionReference: studentReference,
           status: 'success', paymentDate: now, paidAt: now,
-          description: `Student registration fee for ${enrolledStudent.firstName} ${enrolledStudent.lastName}`,
+          description: `Student registration fee for ${formatFullName({ firstName: enrolledStudent.firstName, middleName: enrolledStudent.middleName, lastName: enrolledStudent.lastName })}`,
           createdAt: now, updatedAt: now,
         }).onConflictDoNothing().returning({ id: payment.id })
 
@@ -721,7 +735,7 @@ export async function completeSchoolRegistrationBatch(reference: string, outcome
             userId: accountsByStudent.get(enrolledStudent.id)?.userId || enrolledStudent.userId || undefined,
             type: 'REGISTRATION_FEE', direction: 'IN', amount: '2161.25', currency: 'NGN', reference: studentReference,
             gateway: 'PAYSTACK', status: 'SUCCESS',
-            description: `Student registration fee for ${enrolledStudent.firstName} ${enrolledStudent.lastName}`,
+            description: `Student registration fee for ${formatFullName({ firstName: enrolledStudent.firstName, middleName: enrolledStudent.middleName, lastName: enrolledStudent.lastName })}`,
             confirmationMethod: 'PAYSTACK_AUTO', metadata: { paymentId: paymentRecord.id, batchReference: reference }, createdAt: now, updatedAt: now,
           }).onConflictDoNothing()
         }
