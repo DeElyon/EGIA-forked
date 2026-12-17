@@ -145,7 +145,7 @@ export function UtilityPurchasePanel() {
       const body = await readJson(response)
       if (!response.ok) throw new Error(responseError(body, 'Payment status could not be confirmed.'))
       if (!active) return
-      setResult(body.data ?? null)
+      setResult({ ...body, paymentReference: reference })
       if (body.status === 'SUCCESS') toast.success('Payment confirmed and utility purchased.')
       else if (body.status === 'PROCESSING') toast.info('The provider is processing the transaction. Keep the reference.')
       else toast.error(`Utility status: ${body.status}`)

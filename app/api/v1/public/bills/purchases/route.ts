@@ -145,7 +145,13 @@ export async function POST(request: Request) {
     if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
       return NextResponse.json({ error: error.message }, { status: 502 })
     }
-    console.error('Public bill purchase could not be initialized.', error)
+    const databaseError = getDatabaseError(error)
+    console.error('Public bill purchase could not be initialized.', databaseError)
+    if (databaseError.code === '23502' && databaseError.column === 'created_by') {
+      return NextResponse.json({
+        error: 'Guest bill payments are not enabled in the database. Apply migration 202612170006_repair_public_bill_purchase_schema.sql.',
+      }, { status: 503 })
+    }
     return NextResponse.json({ error: 'The selected bill could not be processed.' }, { status: 502 })
   }
 }
@@ -160,4 +166,19 @@ async function markPurchase(id: string, status: string) {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function getDatabaseError(error: unknown) {
+  let cause = error
+  for (let depth = 0; depth < 4 && isRecord(cause) && cause.cause; depth += 1) {
+    cause = cause.cause
+  }
+  if (!isRecord(cause)) return { name: error instanceof Error ? error.name : 'UnknownError' }
+  return {
+    name: typeof cause.name === 'string' ? cause.name : 'DatabaseError',
+    code: typeof cause.code === 'string' ? cause.code : undefined,
+    column: typeof cause.column === 'string' ? cause.column : undefined,
+    constraint: typeof cause.constraint === 'string' ? cause.constraint : undefined,
+    message: typeof cause.message === 'string' ? cause.message.slice(0, 500) : undefined,
+  }
 }

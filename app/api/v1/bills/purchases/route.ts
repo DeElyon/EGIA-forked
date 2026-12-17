@@ -319,7 +319,24 @@ async function payFromWallet(input: {
   try {
     const result = await smeApiRequest(input.providerPath, input.providerBody)
     const providerReference = getSmeApiProviderReference(result)
+      || (typeof input.providerBody.ref === 'string' ? input.providerBody.ref : null)
     const providerData = getSmeApiData(result)
+    if (result.status === 'processing') {
+      await db.update(platformBillPurchase).set({
+        status: 'PROCESSING',
+        providerReference,
+        encryptedProviderResult: encryptVtuResult(providerData),
+        updatedAt: new Date(),
+      }).where(and(eq(platformBillPurchase.id, input.purchaseId), eq(platformBillPurchase.status, 'PROCESSING')))
+      return NextResponse.json({
+        success: true,
+        purchaseId: input.purchaseId,
+        status: 'PROCESSING',
+        amount: input.amount,
+        providerReference,
+        data: providerData,
+      }, { status: 202, headers: { 'Cache-Control': 'no-store' } })
+    }
     await db.transaction(async (tx) => {
       await tx.update(platformBillPurchase).set({
         status: 'SUCCESS',
