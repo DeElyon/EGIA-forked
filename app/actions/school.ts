@@ -202,6 +202,7 @@ export async function registerSchoolAction(input: SchoolRegistrationInput) {
         description: `School registration subscription fee for ${input.name}`,
         customerEmail: adminEmail,
         customerName: input.adminName,
+        customerPhone: input.adminPhone,
         redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/school-registration?reference=${encodeURIComponent(paymentReference)}`,
         metadata: {
           applicationId,
@@ -274,6 +275,7 @@ export async function retrySchoolRegistrationPaymentAction(applicationId: string
         description: `School registration subscription fee for ${schoolRecord.name}`,
         customerEmail: appRecord.applicantEmail,
         customerName: appRecord.applicantName,
+        customerPhone: appRecord.applicantPhone,
         reference: paymentReference,
         redirectUrl: `${siteUrl.replace(/\/$/, '')}/school-registration?reference=${encodeURIComponent(paymentReference)}`,
         metadata: { applicationId, schoolId: schoolRecord.id, paymentType: 'SCHOOL_REGISTRATION' },
@@ -386,6 +388,7 @@ export async function initializeSchoolRegistrationPaymentAction(schoolId: string
       description: `School registration fee for ${schoolRecord.name}`,
       customerEmail: schoolRecord.adminEmail,
       customerName: schoolRecord.adminName,
+      customerPhone: schoolRecord.adminPhone,
       redirectUrl: `${siteUrl.replace(/\/$/, '')}/payment/return?reference=${encodeURIComponent(paymentReference)}`,
       metadata: {
         schoolId,
@@ -786,6 +789,7 @@ export async function initializeSchoolRenewalPaymentAction(schoolId: string) {
       status: 'pending',
       customerEmail: sch.adminEmail,
       customerName: sch.adminName,
+      customerPhone: sch.adminPhone,
       description,
       metadata,
       createdAt: new Date(),
@@ -802,6 +806,7 @@ export async function initializeSchoolRenewalPaymentAction(schoolId: string) {
         description,
         customerEmail: sch.adminEmail,
         customerName: sch.adminName,
+        customerPhone: sch.adminPhone,
         redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/dashboard/admin/overview?renewal_reference=${encodeURIComponent(paymentReference)}`,
         metadata,
       })

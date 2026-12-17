@@ -19,6 +19,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import { cookies } from 'next/headers'
 import { initializePaystackPayment } from '@/lib/payments/service'
+import { formatFullName } from '@/lib/user/name'
 import { canSchoolAdminAccess } from '@/lib/auth/school-admin-permissions'
 import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 
@@ -158,7 +159,10 @@ async function initializeAdultEducationPayment(paymentType: 'REGISTRATION' | 'WE
   })
   try {
     const checkout = await initializePaystackPayment({
-      amount, customerEmail: session.user.email, customerName: session.user.name || 'Parent',
+      amount,
+      customerEmail: session.user.email,
+      customerName: formatFullName({ firstName: profile.firstName, lastName: profile.lastName }) || session.user.name || 'Parent',
+      customerPhone: profile.phoneNumber || '',
       reference, description: `Adult education ${paymentType.toLowerCase()} payment`, metadata,
       redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/payment/return?reference=${encodeURIComponent(reference)}`,
     })

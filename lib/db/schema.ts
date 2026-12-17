@@ -146,6 +146,7 @@ export const student = pgTable('student', {
   firstName: text('firstname').notNull(),
   middleName: text('middlename'),
   lastName: text('lastname').notNull(),
+  phoneNumber: text('phonenumber'),
   dateOfBirth: date('dateofbirth'),
   dateOfResumption: date('dateofresumption'),
   gender: text('gender'), // Male, Female, or Gender expression
@@ -767,6 +768,7 @@ export const transactions = pgTable('transactions', {
   status: text('status').notNull().default('pending'), // pending, success, failed
   customerEmail: text('customer_email').notNull(),
   customerName: text('customer_name'),
+  customerPhone: text('customer_phone'),
   description: text('description'),
   checkoutUrl: text('checkout_url'),
   metadata: jsonb('metadata'),

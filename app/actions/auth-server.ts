@@ -25,6 +25,7 @@ import {
   portalRoleMatches,
   validateRegistrationPassword,
 } from '@/lib/auth/portal-role-policy'
+import { formatFullName } from '@/lib/user/name'
 
 type AuthRole = 'STUDENT' | 'TEACHER' | 'PARENT' | 'ADMIN'
 
@@ -193,6 +194,7 @@ export async function registerStudent(data: any) {
     middleName,
     lastName,
     email,
+    phoneNumber,
     class: studentClass,
     dateOfBirth,
     dateOfResumption,
@@ -207,6 +209,10 @@ export async function registerStudent(data: any) {
   if (!isValidEmail(emailAddress)) return { error: 'Enter a valid email address.' }
   if (!String(firstName ?? '').trim() || !String(lastName ?? '').trim()) {
     return { error: 'First name and last name are required.' }
+  }
+  const normalizedPhoneNumber = String(phoneNumber ?? '').trim()
+  if (!/^\+?[0-9]{10,15}$/.test(normalizedPhoneNumber)) {
+    return { error: 'Enter a valid phone number.' }
   }
   if (!String(studentClass ?? '').trim()) return { error: 'Select a class.' }
   const passwordError = validateRegistrationPassword(password)
@@ -252,7 +258,7 @@ export async function registerStudent(data: any) {
     email: emailAddress,
     password,
     role: 'STUDENT',
-    fullName: `${firstName} ${lastName}`,
+    fullName: formatFullName({ firstName, middleName, lastName }),
     metadata: { admission_number: admissionNumber, school_id: schoolId },
   })
   if (authUser.error || !authUser.userId) return { error: authUser.error || 'Could not create the Supabase account. Please try again.' }
@@ -268,7 +274,7 @@ export async function registerStudent(data: any) {
       if (existingDbUser) {
         finalUserId = existingDbUser.id
         await tx.update(userTable).set({
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, middleName, lastName }),
           image: profileImage || existingDbUser.image,
           schoolId: schoolId || existingDbUser.schoolId,
           gender: data.gender || existingDbUser.gender || 'Male',
@@ -280,7 +286,7 @@ export async function registerStudent(data: any) {
         await tx.insert(userTable).values({
           id: userId,
           email: emailAddress,
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, middleName, lastName }),
           image: profileImage || null,
           schoolId,
           gender: data.gender || 'Male',
@@ -302,6 +308,7 @@ export async function registerStudent(data: any) {
         firstName,
         middleName: middleName || null,
         lastName,
+        phoneNumber: normalizedPhoneNumber,
         gender: data.gender || 'Male',
         class: studentClass,
         department: data.department || null,
@@ -399,7 +406,7 @@ export async function registerParent(data: any) {
     email: emailAddress,
     password,
     role: 'PARENT',
-    fullName: `${firstName} ${lastName}`,
+    fullName: formatFullName({ firstName, lastName }),
     metadata: { school_id: schoolId }
   })
   if (authUser.error || !authUser.userId) return { error: authUser.error || 'Could not create the Supabase account. Please try again.' }
@@ -416,7 +423,7 @@ export async function registerParent(data: any) {
       if (existingDbUser) {
         finalUserId = existingDbUser.id
         await tx.update(userTable).set({
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, lastName }),
           image: profileImage || existingDbUser.image,
           schoolId: schoolId || existingDbUser.schoolId,
           gender: data.gender || existingDbUser.gender || 'Male',
@@ -428,7 +435,7 @@ export async function registerParent(data: any) {
         await tx.insert(userTable).values({
           id: userId,
           email: emailAddress,
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, lastName }),
           image: profileImage || null,
           schoolId,
           gender: data.gender || 'Male',
@@ -548,7 +555,7 @@ export async function registerTeacher(data: any) {
     email: emailAddress,
     password,
     role: 'TEACHER',
-    fullName: `${firstName} ${lastName}`,
+    fullName: formatFullName({ firstName, lastName }),
     metadata: { staff_code: staffCode, school_id: schoolId },
   })
   if (authUser.error || !authUser.userId) return { error: authUser.error || 'Could not create the Supabase account. Please try again.' }
@@ -565,7 +572,7 @@ export async function registerTeacher(data: any) {
       if (existingDbUser) {
         finalUserId = existingDbUser.id
         await tx.update(userTable).set({
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, lastName }),
           image: profileImage || existingDbUser.image,
           schoolId: schoolId || existingDbUser.schoolId,
           gender: data.gender || existingDbUser.gender || 'Male',
@@ -577,7 +584,7 @@ export async function registerTeacher(data: any) {
         await tx.insert(userTable).values({
           id: userId,
           email: emailAddress,
-          name: `${firstName} ${lastName}`,
+          name: formatFullName({ firstName, lastName }),
           image: profileImage || null,
           schoolId,
           gender: data.gender || 'Male',

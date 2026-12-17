@@ -61,6 +61,7 @@ export async function disburseKorapayPayout(input: {
   accountNumber: string
   customerName: string
   customerEmail: string
+  customerPhone: string
   narration: string
 }) {
   const result = await korapayRequest<KorapayPayoutData>('/api/v1/transactions/disburse', {
@@ -77,6 +78,7 @@ export async function disburseKorapayPayout(input: {
       customer: {
         name: input.customerName,
         email: input.customerEmail,
+        phone: input.customerPhone,
       },
     },
   })

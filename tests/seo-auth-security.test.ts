@@ -31,6 +31,8 @@ test('SEO & User Protection Security Suite', async (t) => {
     assert.equal(isPublicRoute('/sitemap.xml'), true)
     assert.equal(isPublicRoute('/robots.txt'), true)
     assert.equal(isPublicRoute('/school-registration/step-2'), true)
+    assert.equal(isPublicRoute('/utility'), true)
+    assert.equal(isPublicRoute('/vtu'), true)
     assert.equal(isPublicRoute('/privacy-impersonation'), false)
     assert.equal(isPublicRoute('/auth/signin-extra'), false)
   })

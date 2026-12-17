@@ -17,6 +17,7 @@ import {
   initializePaystackPayment as serviceInitializePaystackPayment,
   verifyPaystackPayment as serviceVerifyPaystackPayment,
 } from '@/lib/payments/service'
+import { formatFullName } from '@/lib/user/name'
 
 const PAYSTACK_GATEWAY_FEE = 161.25
 const REGISTRATION_FEE = 2000.00
@@ -328,7 +329,7 @@ export async function getParentInstallmentOptions() {
       : []
     return {
       studentId: child.id,
-      studentName: `${child.firstName} ${child.lastName}`.trim(),
+      studentName: formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName }),
       className: child.class,
       termId: currentTerm?.id || null,
       termName: currentTerm?.name || null,
@@ -549,9 +550,10 @@ export async function initializeInstallmentPayment(installmentId: string) {
       installmentId: installment.id,
       amount: totalAmount,
       feeType: installment.feeType,
-      description: `Installment ${installment.installmentNumber} of ${INSTALLMENTS_PER_TERM} for ${child.firstName} ${child.lastName}`,
+      description: `Installment ${installment.installmentNumber} of ${INSTALLMENTS_PER_TERM} for ${formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName })}`,
       customerEmail: payer.email,
-      customerName: `${child.firstName} ${child.lastName}`,
+      customerName: formatFullName({ firstName: parentProfile.firstName, lastName: parentProfile.lastName }),
+      customerPhone: parentProfile.phoneNumber || '',
       metadata: {
         studentId: child.id,
         parentId: parentProfile.id,
@@ -703,6 +705,9 @@ export async function initializePaystackPayment(data: { studentId: string; amoun
   const child = await db.query.student.findFirst({ where: eq(student.id, data.studentId) })
   if (!child) throw new Error('Student record was not found.')
   await assertStudentPaymentAccess(session.user, child)
+  const parentProfile = session.user.role.toUpperCase() === 'PARENT'
+    ? await db.query.parent.findFirst({ where: eq(parentTable.userId, session.user.id) })
+    : null
 
   if (!child.schoolId) throw new Error('Student does not have a school fee schedule.')
   const schoolFees = await db.query.feeStructure.findMany({
@@ -732,7 +737,7 @@ export async function initializePaystackPayment(data: { studentId: string; amoun
   }
   const totalAmount = Number((baseAmount + PAYSTACK_GATEWAY_FEE).toFixed(2))
 
-  const paymentConfirmationMessage = `Payment of ₦${baseAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} for ${approvedFee.feeType.toUpperCase()} (${child.firstName} ${child.lastName}, Class: ${child.class}) + Payment Processing Fee (₦161.25)`
+  const paymentConfirmationMessage = `Payment of ₦${baseAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })} for ${approvedFee.feeType.toUpperCase()} (${formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName })}, Class: ${child.class}) + Payment Processing Fee (₦161.25)`
 
   const paymentRes = await serviceInitializePaystackPayment({
     schoolId: child.schoolId || undefined,
@@ -743,7 +748,10 @@ export async function initializePaystackPayment(data: { studentId: string; amoun
     feeType: approvedFee.feeType,
     description: paymentConfirmationMessage,
     customerEmail: session.user.email || `student_${child.id}@ellearners.app`,
-    customerName: `${child.firstName} ${child.lastName}`,
+    customerName: parentProfile
+      ? formatFullName({ firstName: parentProfile.firstName, lastName: parentProfile.lastName })
+      : formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName }),
+    customerPhone: parentProfile?.phoneNumber || child.phoneNumber || '',
     metadata: {
       studentId: child.id,
       type: data.feeType,
@@ -785,9 +793,10 @@ export async function initializeStudentRegistrationPayment(studentId: string) {
     parentId: child.parentId || undefined,
     amount: totalAmount,
     feeType: 'registration',
-    description: `Session registration for ${child.firstName} ${child.lastName} (NGN 2000 + NGN 161.25 payment processing fee)`,
+    description: `Session registration for ${formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName })} (NGN 2000 + NGN 161.25 payment processing fee)`,
     customerEmail,
-    customerName: `${child.firstName} ${child.lastName}`,
+    customerName: formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName }),
+    customerPhone: child.phoneNumber || '',
     metadata: {
       studentId: child.id,
       type: 'STUDENT_REGISTRATION',
@@ -1437,9 +1446,10 @@ export async function renewStudentRegistrationFeeAction(studentId: string) {
     parentId: child.parentId || undefined,
     amount: totalAmount,
     feeType: 'STUDENT_4MONTH_REGISTRATION',
-    description: `4-Month Registration Renewal for ${child.firstName} ${child.lastName}`,
+    description: `4-Month Registration Renewal for ${formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName })}`,
     customerEmail: session.user.email || `student_${child.id}@ellearners.app`,
-    customerName: `${child.firstName} ${child.lastName}`,
+    customerName: formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName }),
+    customerPhone: child.phoneNumber || '',
     redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/dashboard/student/overview?registration_renewed=true`,
     metadata: {
       studentId: child.id,

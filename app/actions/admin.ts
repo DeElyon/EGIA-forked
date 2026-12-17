@@ -31,6 +31,7 @@ import { initializePaystackPayment } from '@/lib/payments/service'
 import { notifyPaymentStatus } from '@/lib/payments/notifications'
 import { generateTemporaryPassword } from '@/lib/onboarding-credentials'
 import { sendSchoolAccountEmail } from '@/lib/mailer'
+import { formatFullName } from '@/lib/user/name'
 
 const STUDENT_REGISTRATION_FEE = 2000
 const PAYSTACK_GATEWAY_FEE = 161.25
@@ -267,7 +268,11 @@ export async function createStudent(data: any) {
     try {
       await sendSchoolAccountEmail({
         to: studentEmail,
-        name: `${newStudent.firstName} ${newStudent.lastName}`,
+        name: formatFullName({
+          firstName: newStudent.firstName,
+          middleName: newStudent.middleName,
+          lastName: newStudent.lastName,
+        }),
         role: 'STUDENT',
         schoolName: schoolRecord?.name || 'your school',
         schoolLogoUrl: schoolRecord?.logoUrl,
@@ -281,7 +286,11 @@ export async function createStudent(data: any) {
   }
 
   if (!registrationReference) return { ...newStudent, emailDeliveryFailed }
-  const studentFullName = `${newStudent.firstName} ${newStudent.lastName}`.trim()
+  const studentFullName = formatFullName({
+    firstName: newStudent.firstName,
+    middleName: newStudent.middleName,
+    lastName: newStudent.lastName,
+  })
   const linkedParent = actorRole === 'SCHOOL_ADMIN' && newStudent.parentId && newStudent.schoolId
     ? await db.query.parent.findFirst({ where: and(eq(parentTable.id, newStudent.parentId), eq(parentTable.schoolId, newStudent.schoolId)) })
     : null
@@ -295,6 +304,7 @@ export async function createStudent(data: any) {
     amount: STUDENT_REGISTRATION_FEE + PAYSTACK_GATEWAY_FEE,
     currency: 'NGN',
     customerName: studentFullName,
+    customerPhone: linkedParent?.phoneNumber || newStudent.phoneNumber || '',
     customerEmail,
     description: `Student registration fee for ${studentFullName} (₦${STUDENT_REGISTRATION_FEE.toFixed(2)} plus payment processing fee ₦${PAYSTACK_GATEWAY_FEE.toFixed(2)})`,
     redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/payment/return?reference=${encodeURIComponent(registrationReference)}`,

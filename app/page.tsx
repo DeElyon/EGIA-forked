@@ -128,7 +128,7 @@ export default async function LandingPage() {
                   SIGN IN
                 </Button>
               </Link>
-              <Link href="/vtu" className="w-full sm:w-auto">
+              <Link href="/utility" className="w-full sm:w-auto">
                 <Button size="lg" variant="outline" className="w-full sm:w-auto border-amber-300/70 bg-amber-300/10 hover:bg-amber-300/20 text-white h-12 sm:h-14 px-6 sm:px-8 rounded-xl font-black text-base transition-all">
                   BUY AIRTIME & DATA
                 </Button>
@@ -448,8 +448,8 @@ export default async function LandingPage() {
                 </p>
               </div>
             </div>
-            <Link href="/vtu" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-emerald-900 px-5 text-sm font-bold text-white hover:bg-emerald-950">
-              Open bill services
+            <Link href="/utility" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-emerald-900 px-5 text-sm font-bold text-white hover:bg-emerald-950">
+              Open utility payments
             </Link>
           </div>
         </section>

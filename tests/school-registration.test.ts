@@ -14,6 +14,7 @@ test('initializePaystackPayment - throws explicit error when PAYSTACK_SECRET_KEY
         currency: 'NGN',
         customerEmail: 'test@school.edu',
         customerName: 'Test School',
+        customerPhone: '+2348012345678',
         feeType: 'SCHOOL_REGISTRATION',
         description: 'Test payment',
       })
@@ -50,6 +51,7 @@ test('initializePaystackPayment - throws explicit error when Paystack API fetch 
         currency: 'NGN',
         customerEmail: 'test@school.edu',
         customerName: 'Test School',
+        customerPhone: '+2348012345678',
         feeType: 'SCHOOL_REGISTRATION',
         description: 'Test payment',
       })
@@ -74,7 +76,9 @@ test('initializePaystackPayment - uses authorization URL returned by Paystack AP
 
   const mockCheckoutUrl = 'https://checkout.paystack.com/pay/test_token_123'
   const originalFetch = global.fetch
-  global.fetch = async () => {
+  let requestBody = ''
+  global.fetch = async (_url, init) => {
+    requestBody = String(init?.body || '')
     return {
       ok: true,
       status: 200,
@@ -96,6 +100,7 @@ test('initializePaystackPayment - uses authorization URL returned by Paystack AP
       currency: 'NGN',
       customerEmail: 'test@school.edu',
       customerName: 'Test School',
+      customerPhone: '+2348012345678',
       feeType: 'SCHOOL_REGISTRATION',
       description: 'Test payment',
     })
@@ -103,6 +108,11 @@ test('initializePaystackPayment - uses authorization URL returned by Paystack AP
     assert.equal(result.checkoutUrl, mockCheckoutUrl)
     assert.equal(result.authorizationUrl, mockCheckoutUrl)
     assert.equal(result.amount, 30161.25)
+    const payload = JSON.parse(requestBody)
+    assert.equal(payload.metadata.customer_name, 'Test School')
+    assert.equal(payload.metadata.customer_phone, '+2348012345678')
+    assert.equal(payload.metadata.custom_fields.some((field: { variable_name?: string; value?: string }) =>
+      field.variable_name === 'customer_phone' && field.value === '+2348012345678'), true)
   } finally {
     global.fetch = originalFetch
     if (originalKey) {

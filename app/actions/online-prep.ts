@@ -12,11 +12,13 @@ import {
   transactionLedger,
   notification,
   payment,
+  parent,
 } from '@/lib/db/schema'
 import { eq, and, or, desc } from 'drizzle-orm'
 import { initializePaystackPayment, verifyPaystackPayment } from '@/lib/payments/service'
 import { randomUUID } from 'crypto'
 import { sanitizeServerError } from '@/lib/errors'
+import { formatFullName } from '@/lib/user/name'
 
 export async function getPrepSubscriptionStatusAction() {
   const session = await auth.getSession()
@@ -117,6 +119,12 @@ export async function initializePrepSubscriptionAction(input: {
 
   const userRecord = await db.query.user.findFirst({ where: eq(userTable.id, session.user.id) })
   const customerEmail = userRecord?.email || `${cleanAccessCode}@el-learners.local`
+  const linkedParent = studentProfile.parentId
+    ? await db.query.parent.findFirst({
+      where: eq(parent.id, studentProfile.parentId),
+      columns: { phoneNumber: true },
+    })
+    : null
 
   const initRes = await initializePaystackPayment({
     amount: 3161.25,
@@ -124,7 +132,12 @@ export async function initializePrepSubscriptionAction(input: {
     feeType: 'ONLINE_PREP_LESSONS',
     description: `SSS3/SSS2 WAEC/NECO/JAMB Lesson Subscription for ${cleanAccessCode}`,
     customerEmail,
-    customerName: `${studentProfile.firstName} ${studentProfile.lastName}`,
+    customerName: formatFullName({
+      firstName: studentProfile.firstName,
+      middleName: studentProfile.middleName,
+      lastName: studentProfile.lastName,
+    }),
+    customerPhone: studentProfile.phoneNumber || linkedParent?.phoneNumber || '',
     schoolId: studentProfile.schoolId,
     studentId: studentProfile.id,
     metadata: {
