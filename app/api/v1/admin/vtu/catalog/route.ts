@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { getBillCatalog, type BillService } from '@/lib/vtu/products'
+import { SmeApiError } from '@/lib/vtu/smeapi'
 import { getWalletContext } from '@/lib/wallet/server'
 
 const querySchema = z.object({
@@ -33,6 +34,13 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: error.message }, { status: 503 })
     }
     console.error('VTU catalog request failed.', error)
+    if (error instanceof SmeApiError) {
+      return NextResponse.json({
+        error: error.outcome === 'REJECTED'
+          ? 'SMEAPI rejected the catalog request. Check the server API key and service access.'
+          : 'SMEAPI could not be reached. Try again shortly.',
+      }, { status: 502 })
+    }
     return NextResponse.json({ error: 'Bill service options could not be loaded.' }, { status: 502 })
   }
 }
