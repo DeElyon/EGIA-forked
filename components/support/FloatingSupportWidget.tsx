@@ -104,7 +104,7 @@ export function FloatingSupportWidget() {
   }
 
   return (
-    <div className="fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 z-[999] font-sans sm:right-6 lg:bottom-24">
+    <div className="fixed bottom-[calc(9.5rem+env(safe-area-inset-bottom))] right-4 z-[999] font-sans sm:right-6 lg:bottom-24 lg:right-6">
       {isOpen && (
         <div
           id="support-widget-panel"
