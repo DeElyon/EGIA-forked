@@ -388,7 +388,7 @@ export default function DashboardLayout({
 
           {/* Floating interactive PWA Download / Install App Prompt Widget */}
           {showInstallBtn && (
-            <div className="fixed bottom-8 right-52 z-50 hidden flex-col items-end lg:flex">
+            <div className="fixed bottom-20 right-4 z-50 hidden flex-col items-end lg:bottom-20 lg:right-6 lg:flex">
               {/* iOS Manual PWA Install Instructions Popover */}
               {showIOSInstructions && (
                 <div className="mb-3 max-w-xs rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl animate-in slide-in-from-bottom-5 duration-300 dark:border-slate-700 dark:bg-slate-900">
@@ -428,7 +428,7 @@ export default function DashboardLayout({
 
           {/* PWA Successful Installation Prompt Banner */}
           {installedSuccess && (
-            <div className="fixed bottom-8 right-52 z-50 hidden max-w-[calc(100vw-14rem)] items-center gap-3 rounded-2xl border border-emerald-100 bg-white p-4 shadow-2xl animate-in fade-in zoom-in duration-300 dark:border-emerald-900 dark:bg-slate-900 lg:flex">
+            <div className="fixed bottom-20 right-4 z-50 hidden max-w-[calc(100vw-2rem)] items-center gap-3 rounded-2xl border border-emerald-200 bg-white p-4 shadow-2xl animate-in fade-in zoom-in duration-300 dark:border-emerald-800 dark:bg-slate-900 lg:bottom-20 lg:right-6 lg:max-w-sm lg:flex">
               <div className="bg-emerald-100 p-2 rounded-xl text-emerald-600">
                 <CheckCircle className="w-5 h-5" />
               </div>

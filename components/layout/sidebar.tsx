@@ -476,21 +476,21 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
           </nav>
         </div>
 
-        <div className="relative z-10 mt-auto px-5 pt-4 pb-5">
-          <div className="rounded-2xl border border-slate-200 bg-white/95 p-4 shadow-md shadow-slate-900/10 backdrop-blur-sm dark:border-slate-700 dark:bg-slate-900/95">
+        <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200 bg-white/95 px-5 pt-3 pb-5 shadow-[0_-8px_20px_-16px_rgba(15,23,42,0.35)] backdrop-blur-md dark:border-slate-700 dark:bg-slate-950/95">
+          <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-lg shadow-slate-900/10 dark:border-slate-600 dark:bg-slate-900">
             <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-blue-100 via-emerald-100 to-rose-100 text-sm font-extrabold text-slate-900 shadow-sm ring-1 ring-slate-300 dark:from-blue-900 dark:via-emerald-900 dark:to-rose-900 dark:text-white dark:ring-slate-600">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm ring-1 ring-blue-800 dark:bg-blue-500 dark:ring-blue-300">
                 {role[0].toUpperCase()}
               </div>
-              <div className="overflow-hidden">
-                <p className="truncate text-sm font-bold capitalize text-slate-900 dark:text-white">{role.replace('-', ' ')} account</p>
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">EL Learners workspace</p>
+              <div className="min-w-0 overflow-hidden">
+                <p className="truncate text-sm font-extrabold capitalize text-slate-950 dark:text-white">{role.replace('-', ' ')} account</p>
+                <p className="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">EL Learners workspace</p>
               </div>
             </div>
             <Button
               variant="ghost"
               onClick={handleSignOut}
-              className="relative z-10 h-11 w-full justify-start rounded-xl border border-rose-200 bg-rose-50 px-3 text-sm font-bold text-rose-800 shadow-sm hover:border-rose-300 hover:bg-rose-100 hover:text-rose-950 dark:border-rose-900/70 dark:bg-rose-950/40 dark:text-rose-200 dark:hover:border-rose-700 dark:hover:bg-rose-950/70 dark:hover:text-white"
+              className="relative z-10 h-11 w-full justify-start rounded-xl border border-rose-700 bg-rose-700 px-3 text-sm font-extrabold text-white shadow-md shadow-rose-900/15 hover:border-rose-800 hover:bg-rose-800 hover:text-white focus-visible:ring-2 focus-visible:ring-rose-500 focus-visible:ring-offset-2 dark:border-rose-500 dark:bg-rose-600 dark:text-white dark:hover:border-rose-400 dark:hover:bg-rose-500"
             >
               <LogOut className="mr-3 h-4 w-4" /> Sign out
             </Button>
