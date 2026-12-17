@@ -1,4 +1,4 @@
-name: Paystack transfer reconciliation
+name: Korapay transfer reconciliation
 
 on:
   schedule:
@@ -9,7 +9,7 @@ jobs:
   reconcile-pending-transfers:
     runs-on: ubuntu-latest
     steps:
-      - name: Reconcile pending Paystack transfers
+      - name: Reconcile pending Korapay transfers
         env:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           VERCEL_URL: ${{ vars.VERCEL_URL }}
@@ -24,4 +24,4 @@ jobs:
           fi
           curl --fail-with-body --show-error --silent \
             --header "Authorization: Bearer $CRON_SECRET" \
-            "https://$VERCEL_URL/api/cron/paystack-transfers"
+            "https://$VERCEL_URL/api/cron/korapay-transfers"

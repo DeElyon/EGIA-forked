@@ -634,7 +634,7 @@ export const walletBankAccount = pgTable('wallet_bank_account', {
   encryptedAccountNumber: text('encrypted_account_number').notNull(),
   accountNumberLast4: text('account_number_last4').notNull(),
   accountName: text('account_name').notNull(),
-  recipientCode: text('recipient_code').notNull(),
+  recipientCode: text('recipient_code'),
   isActive: boolean('is_active').notNull().default(true),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [

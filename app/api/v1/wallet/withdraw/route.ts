@@ -6,8 +6,9 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { walletAccount, walletBankAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
-import { getOrCreateWallet, getPaystackSecret, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
-import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
+import { decryptWalletAccountNumber } from '@/lib/wallet/account-encryption'
+import { disburseKorapayPayout, KorapayPayoutError } from '@/lib/payouts/korapay'
 
 const schema = z.object({
   amount: z.number().int().min(1).max(100_000_000),
@@ -82,7 +83,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Add and verify a bank account before withdrawing.' }, { status: 400 })
     }
 
-    const secret = getPaystackSecret()
     let manuallyLocked = false
     let temporarilyLocked = false
     let incorrectPinAttempt = false
@@ -202,56 +202,35 @@ export async function POST(request: Request) {
 
     let payoutStatus = 'PENDING'
     try {
-      const response = await fetch(paystackApiUrl('/transfer'), {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${secret}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          source: 'balance',
-          amount: amount * 100,
-          recipient: bankAccount.recipientCode,
-          reason: `EL Learners wallet withdrawal (${context.role})`,
-          reference,
-        }),
-        cache: 'no-store',
-        signal: AbortSignal.timeout(15_000),
+      let accountNumber: string
+      try {
+        accountNumber = decryptWalletAccountNumber(bankAccount.encryptedAccountNumber)
+      } catch (error) {
+        console.error('Saved wallet bank account could not be decrypted.', error)
+        return NextResponse.json({ error: 'The saved bank account is invalid. Add it again before withdrawing.' }, { status: 400 })
+      }
+      const result = await disburseKorapayPayout({
+        reference,
+        amount,
+        bankCode: bankAccount.bankCode,
+        accountNumber,
+        customerName: context.name,
+        customerEmail: context.email,
+        narration: `EL Learners wallet withdrawal (${context.role})`,
       })
-      const result = await response.json() as {
-        status?: boolean
-        message?: string
-      data?: { status?: string; transfer_code?: string }
-      }
-      if (!response.ok || !result.status) {
-        // A provider-side 5xx can happen after the transfer was accepted. Keep
-        // the debit reserved and let /transfer/verify reconcile it instead of
-        // making the same funds available for a second payout.
-        if (response.status >= 500) {
-          console.error('Paystack returned an uncertain wallet transfer response; funds remain reserved for reconciliation.', {
-            reference,
-            status: response.status,
-          })
-          return NextResponse.json({
-            success: true,
-            reference,
-            status: 'PENDING',
-            message: 'Payout status is being confirmed. The reserved funds will remain unavailable until confirmation.',
-          }, { status: 202 })
-        }
+      if (result.status === 'failed') {
         await refundFailedTransfer(wallet.id, reference, total)
-        return NextResponse.json({ error: result.message || 'Payout could not be completed; wallet funds were restored.' }, { status: 502 })
+        return NextResponse.json({ error: 'Korapay declined the payout; wallet funds were restored.' }, { status: 502 })
       }
-      const transferStatus = result.data?.status?.toUpperCase()
-      if (transferStatus === 'FAILED' || transferStatus === 'REVERSED') {
-        await refundFailedTransfer(wallet.id, reference, total)
-        return NextResponse.json({ error: 'Paystack declined the payout; wallet funds were restored.' }, { status: 502 })
-      }
-      payoutStatus = transferStatus === 'SUCCESS' ? 'SUCCESS' : 'PENDING'
+      payoutStatus = result.status === 'success' ? 'SUCCESS' : 'PENDING'
       const [finalized] = await db.update(walletTransaction)
         .set({
           status: payoutStatus,
-          metadata: { currency: 'NGN', transferCode: result.data?.transfer_code || null },
+          metadata: {
+            currency: 'NGN',
+            provider: 'KORAPAY',
+            providerReference: result.reference,
+          },
           updatedAt: new Date(),
         })
         .where(and(
@@ -267,7 +246,17 @@ export async function POST(request: Request) {
         if (current) payoutStatus = current.status
       }
     } catch (error) {
-      console.error('Paystack wallet transfer outcome is uncertain; funds remain reserved for reconciliation.', error)
+      if (error instanceof Error && (
+        error.message.includes('not configured') ||
+        error.message.includes('KORAPAY_BASE_URL')
+      )) {
+        return NextResponse.json({ error: error.message }, { status: 503 })
+      }
+      if (error instanceof KorapayPayoutError && error.outcome === 'REJECTED') {
+        await refundFailedTransfer(wallet.id, reference, total)
+        return NextResponse.json({ error: error.message || 'Payout could not be completed; wallet funds were restored.' }, { status: 502 })
+      }
+      console.error('Korapay wallet transfer outcome is uncertain; funds remain reserved for reconciliation.', error)
       return NextResponse.json({
         success: true,
         reference,
@@ -281,7 +270,7 @@ export async function POST(request: Request) {
         success: false,
         reference,
         status: payoutStatus,
-        message: 'Paystack finalized this payout as unsuccessful; the wallet has been restored.',
+        message: 'Korapay finalized this payout as unsuccessful; the wallet has been restored.',
       }, { status: 502 })
     }
 

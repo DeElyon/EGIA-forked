@@ -1,20 +1,9 @@
 import { and, eq, inArray, lt, sql } from 'drizzle-orm'
 import { db } from '@/lib/db'
 import { walletAccount, walletTransaction } from '@/lib/db/schema'
-import { paystackAmountMatches } from '@/lib/payments/paystack-security'
-import { paystackApiUrl } from '@/lib/payments/paystack-url'
-
-type TransferVerification = {
-  status?: string
-  amount?: number | string
-  currency?: string
-  reference?: string
-}
+import { verifyKorapayPayout } from '@/lib/payouts/korapay'
 
 export async function reconcilePendingWalletTransfers() {
-  const secret = process.env.PAYSTACK_SECRET_KEY
-  if (!secret) throw new Error('Paystack is not configured.')
-
   const cutoff = new Date(Date.now() - 5 * 60 * 1000)
   const pending = await db.select({
     id: walletTransaction.id,
@@ -36,25 +25,15 @@ export async function reconcilePendingWalletTransfers() {
 
   for (const item of pending) {
     try {
-      const response = await fetch(paystackApiUrl(`/transfer/verify/${encodeURIComponent(item.reference)}`), {
-        headers: { Authorization: `Bearer ${secret}` },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(12_000),
-      })
-      if (!response.ok) {
-        stillPending += 1
-        continue
-      }
-      const body = await response.json() as { status?: boolean; data?: TransferVerification }
-      const data = body.data
-      if (!body.status || !data || data.reference !== item.reference || data.currency?.toUpperCase() !== 'NGN' ||
-        !paystackAmountMatches(data.amount, Number(item.payoutAmount))) {
+      const data = await verifyKorapayPayout(item.reference)
+      if (data.reference !== item.reference || data.currency?.toUpperCase() !== 'NGN' ||
+        Number(data.amount) !== Number(item.payoutAmount)) {
         invalid += 1
         continue
       }
 
-      const state = data.status?.toLowerCase()
-      if (state !== 'success' && state !== 'failed' && state !== 'reversed') {
+      const state = data.status
+      if (state !== 'success' && state !== 'failed') {
         stillPending += 1
         continue
       }
@@ -62,7 +41,7 @@ export async function reconcilePendingWalletTransfers() {
       await db.transaction(async (tx) => {
         await tx.execute(sql`SELECT id FROM public.wallet_account WHERE id = ${item.walletId} FOR UPDATE`)
         const [updated] = await tx.update(walletTransaction)
-          .set({ status: state === 'success' ? 'SUCCESS' : state === 'reversed' ? 'REVERSED' : 'FAILED', updatedAt: new Date() })
+          .set({ status: state === 'success' ? 'SUCCESS' : 'FAILED', updatedAt: new Date() })
           .where(and(eq(walletTransaction.id, item.id), eq(walletTransaction.status, 'PENDING')))
           .returning({ id: walletTransaction.id })
         if (!updated || state === 'success') return
@@ -76,7 +55,7 @@ export async function reconcilePendingWalletTransfers() {
       else failed += 1
     } catch (error) {
       stillPending += 1
-      console.error('Paystack transfer reconciliation failed for a wallet transfer.', { reference: item.reference, error })
+      console.error('Korapay transfer reconciliation failed for a wallet transfer.', { reference: item.reference, error })
     }
   }
 

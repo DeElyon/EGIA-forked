@@ -440,7 +440,7 @@ export interface WalletBankAccountRow extends PublicRow {
   encryptedAccountNumber: string;
   accountNumberLast4: string;
   accountName: string;
-  recipientCode: string;
+  recipientCode: string | null;
   isActive?: boolean;
 }
 
