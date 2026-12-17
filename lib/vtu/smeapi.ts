@@ -92,7 +92,7 @@ export async function smeApiRequest(
     throw new SmeApiError(message || 'SMEAPI rejected the request.', outcome)
   }
   return {
-    status: responseStatus === 'failed' ? 'failed' : 'success',
+    status: 'success',
     data,
     reference,
     message,
@@ -125,7 +125,7 @@ export function getSmeApiData(result: SmeApiResult): Record<string, unknown>[] {
 export function getSmeApiProviderReference(result: SmeApiResult): string | null {
   if (result.reference) return result.reference
   const data = getSmeApiData(result)[0]
-  return getReference(data)
+  return getReference(data) ?? null
 }
 
 function normalizeStatus(value: unknown): SmeApiStatus | null {
