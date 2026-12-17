@@ -19,6 +19,9 @@ export async function GET(request: Request) {
     if (error instanceof Error && error.message === 'Unauthorized') {
       return NextResponse.json({ error: 'Sign in to view bill services.' }, { status: 401 })
     }
+    if (error instanceof Error && error.message === 'SMEAPI VTU services are not configured.') {
+      return NextResponse.json({ error: error.message }, { status: 503 })
+    }
     console.error('Bill catalog could not be loaded.', error)
     return NextResponse.json({ error: 'Bill services could not be loaded right now.' }, { status: 502 })
   }

@@ -27,6 +27,9 @@ export async function GET(request: Request) {
     )
     return NextResponse.json({ data }, { headers: { 'Cache-Control': 'no-store' } })
   } catch (error) {
+    if (error instanceof Error && error.message === 'SMEAPI VTU services are not configured.') {
+      return NextResponse.json({ error: error.message }, { status: 503 })
+    }
     console.error('Public bill catalog could not be loaded.', error)
     return NextResponse.json({ error: 'Bill services could not be loaded right now.' }, { status: 502 })
   }
