@@ -92,7 +92,7 @@ export async function smeApiRequest(
     throw new SmeApiError(message || 'SMEAPI rejected the request.', outcome)
   }
   return {
-    status: responseStatus === 'failed' ? 'failed' : 'success',
+    status: 'success',
     data,
     reference,
     message,
