@@ -188,8 +188,10 @@ export async function getBillCatalog(
   providerId?: string,
   boardId?: string,
   networkId?: string,
-) {
-  if (service === 'AIRTIME') return NETWORKS.map((network) => ({ id: network.id, name: network.name }))
+): Promise<Record<string, unknown>[]> {
+  if (service === 'AIRTIME') {
+    return NETWORKS.map((network) => ({ id: network.id, name: network.name }) as Record<string, unknown>)
+  }
   if (service === 'DATA') {
     const data = getSmeApiData(await getSmeApiDataPlans())
     return data.filter((item) => !networkId || itemNetworkId(item) === networkId)
