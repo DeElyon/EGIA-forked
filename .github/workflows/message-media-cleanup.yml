@@ -1,0 +1,29 @@
+name: Message media retention cleanup
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'
+  workflow_dispatch:
+
+jobs:
+  cleanup-expired-message-media:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Remove message media older than six days
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          VERCEL_URL: ${{ vars.VERCEL_URL }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "CRON_SECRET is not configured in GitHub Actions secrets" >&2
+            exit 1
+          fi
+          if [ -z "$VERCEL_URL" ]; then
+            echo "VERCEL_URL is not configured in GitHub Actions variables" >&2
+            exit 1
+          fi
+          curl --fail-with-body --show-error --silent \
+            --retry 3 --retry-all-errors --connect-timeout 20 --max-time 300 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            "https://$VERCEL_URL/api/cron/message-media-cleanup"
