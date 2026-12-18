@@ -139,6 +139,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    isolation: isolate;
   }
   html {
     @apply font-sans;
@@ -276,18 +277,13 @@
 .app-wave-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: -1;
   overflow: hidden;
   pointer-events: none;
   background:
     radial-gradient(ellipse at 8% 16%, rgb(59 130 246 / 13%), transparent 43%),
     radial-gradient(ellipse at 84% 32%, rgb(16 185 129 / 12%), transparent 42%),
     radial-gradient(ellipse at 48% 96%, rgb(244 63 94 / 10%), transparent 46%);
-}
-
-body > :not(.app-wave-backdrop) {
-  position: relative;
-  z-index: 1;
 }
 
 .dark .app-wave-backdrop {
@@ -375,6 +371,16 @@ body > :not(.app-wave-backdrop) {
   cursor: grabbing !important;
 }
 
+.is-dragging button {
+  transform: none !important;
+  transition: none !important;
+}
+
+/* Full-screen dialogs and drawers must sit above viewport controls. */
+.fixed.inset-0 {
+  z-index: 2000;
+}
+
 .live-connection-pill {
   position: fixed;
   right: calc(16px + env(safe-area-inset-right, 0px));
@@ -397,6 +403,11 @@ body > :not(.app-wave-backdrop) {
   font: 600 12px/1 system-ui, sans-serif;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.mobile-bottom-nav {
+  padding-left: calc(0.5rem + env(safe-area-inset-left, 0px));
+  padding-right: calc(0.5rem + env(safe-area-inset-right, 0px));
 }
 
 .floating-panel-above {
@@ -439,5 +450,15 @@ body > :not(.app-wave-backdrop) {
     gap: 4px;
     padding: 7px 8px;
     font-size: 10px;
+  }
+
+  .mobile-nav-label {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  .live-connection-pill[data-dashboard="true"] {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }

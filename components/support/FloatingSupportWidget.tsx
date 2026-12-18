@@ -9,7 +9,7 @@ import { createSupportTicket, getSupportTicketReplies } from '@/app/actions/supp
 import { toast } from 'sonner'
 
 export function FloatingSupportWidget() {
-  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 190) }), [])
+  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 184) }), [])
   const fab = useDraggableFab<HTMLButtonElement>('fab_pos_secondary', defaultPosition)
   const [isOpen, setIsOpen] = useState(false)
   const [mode, setMode] = useState<'HOME' | 'SUBMIT' | 'MY_TICKETS'>('HOME')
@@ -123,7 +123,7 @@ export function FloatingSupportWidget() {
           aria-label="EL LEARNERS Support Panel"
           aria-modal="true"
           style={{ maxHeight: panelLayout.maxHeight }}
-          className={`${panelLayout.placement === 'below' ? 'floating-panel-below' : 'floating-panel-above'} floating-support-panel absolute right-0 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-2xl sm:p-5 animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4`}
+          className={`${panelLayout.placement === 'below' ? 'floating-panel-below slide-in-from-top-4' : 'floating-panel-above slide-in-from-bottom-4'} floating-support-panel absolute right-0 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-2xl sm:p-5 animate-in fade-in duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4`}
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -377,7 +377,7 @@ export function FloatingSupportWidget() {
           aria-label={isOpen ? "Close live support panel" : "Open live support panel"}
           aria-expanded={isOpen}
           aria-controls="support-widget-panel"
-          className="touch-none cursor-grab active:cursor-grabbing size-14 sm:size-16 rounded-full bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 text-slate-950 font-black flex items-center justify-center shadow-lg transition-all duration-300 motion-reduce:transition-none hover:scale-105 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 border border-emerald-300/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+          className="touch-none cursor-grab active:cursor-grabbing size-14 rounded-full bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 text-slate-950 font-black flex items-center justify-center shadow-lg transition-all duration-300 motion-reduce:transition-none hover:scale-105 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 border border-emerald-300/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
           draggable={false}
         >
           {isOpen ? (
