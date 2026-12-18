@@ -16,7 +16,7 @@ import {
 } from '@/lib/db/schema'
 import bcrypt from 'bcryptjs'
 import { generateSequentialStaffCode } from '@/lib/admission'
-import { eq, and, sql, desc } from 'drizzle-orm'
+import { eq, and, sql, desc, type SQL } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
 import { canSchoolAdminAccess } from '@/lib/auth/school-admin-permissions'
@@ -187,20 +187,65 @@ export async function resolveDispute(disputeId: string, resolution: string) {
 
 // ===== DISCIPLINARY ACTIONS =====
 // Direct query to public.disciplinary_records table using raw SQL for maximum robustness
+export async function getDisciplinaryStudents() {
+  const schoolId = await requireSchoolAdminScope()
+  const actor = (await auth.getSession())!.user!
+  if (actor.role === 'SCHOOL_ADMIN' && !canSchoolAdminAccess(actor.adminLevel, 'read', 'student')) {
+    throw new Error('Your school administrator role cannot access student records.')
+  }
+  const conditions: SQL[] = []
+  if (schoolId) conditions.push(eq(student.schoolId, schoolId))
+  if (actor.role === 'SCHOOL_ADMIN' && actor.adminLevel?.startsWith('HOD_')) {
+    const department = actor.department?.toLowerCase()
+    if (!department) throw new Error('HOD department scope is not configured.')
+    conditions.push(sql`lower(${student.department}) = ${department}`)
+  }
+  return db.query.student.findMany({
+    where: conditions.length ? and(...conditions) : undefined,
+    columns: { id: true, firstName: true, lastName: true, admissionNumber: true },
+    orderBy: (record, { asc }) => [asc(record.firstName), asc(record.lastName)],
+    limit: 5000,
+  })
+}
+
 export async function getAdminDisciplinaryRecords() {
-  await requireAdmin()
+  const schoolId = await requireSchoolAdminScope()
+  const actor = (await auth.getSession())!.user!
+  if (actor.role === 'SCHOOL_ADMIN' && !canSchoolAdminAccess(actor.adminLevel, 'read', 'student')) {
+    throw new Error('Your school administrator role cannot access disciplinary records.')
+  }
+  const department = actor.role === 'SCHOOL_ADMIN' && actor.adminLevel?.startsWith('HOD_')
+    ? actor.department?.toLowerCase() || null
+    : null
+  if (actor.role === 'SCHOOL_ADMIN' && actor.adminLevel?.startsWith('HOD_') && !department) {
+    throw new Error('HOD department scope is not configured.')
+  }
   try {
     const records = await db.execute(sql`
       SELECT r.*, s.firstname || ' ' || s.lastname AS student_name, s.admissionnumber, u.name AS reported_by_name
       FROM public.disciplinary_records r
       JOIN public.student s ON s.id = r.student_id::text
-      JOIN public.user u ON u.id = r.reported_by_id::text
+      LEFT JOIN public."user" u ON u.id = r.reported_by_id::text
+      WHERE (${schoolId}::text IS NULL OR s.schoolid = ${schoolId})
+        AND (${department}::text IS NULL OR lower(s.department) = ${department})
       ORDER BY r.created_at DESC
+      LIMIT 500
     `)
-    return Array.from(records)
+    return Array.from(records).map((record) => ({
+      id: String(record.id || ''),
+      incident_type: String(record.incident_type || 'Incident'),
+      status: String(record.status || 'PENDING'),
+      student_name: String(record.student_name || 'Unknown student'),
+      admissionnumber: String(record.admissionnumber || ''),
+      description: String(record.description || ''),
+      sanction: typeof record.sanction === 'string' ? record.sanction : null,
+      notes: typeof record.notes === 'string' ? record.notes : null,
+      incident_date: record.incident_date instanceof Date || typeof record.incident_date === 'string' ? record.incident_date : '',
+      reported_by_name: typeof record.reported_by_name === 'string' ? record.reported_by_name : null,
+    }))
   } catch (err) {
-    console.warn('Fallback to student table query for disciplinary cases:', err)
-    return []
+    console.error('Could not load disciplinary cases.', err)
+    throw new Error('Disciplinary cases could not be loaded.', { cause: err })
   }
 }
 
@@ -210,7 +255,28 @@ export async function createDisciplinaryRecord(data: {
   description: string
   sanction?: string
 }) {
-  const session = await requireAdmin()
+  const schoolId = await requireSchoolAdminScope()
+  const session = (await auth.getSession())!
+  if (session.user.role === 'SCHOOL_ADMIN' && !canSchoolAdminAccess(session.user.adminLevel, 'create', 'student')) {
+    throw new Error('Your school administrator role cannot file disciplinary cases.')
+  }
+  const description = data.description.trim()
+  const incidentType = data.incidentType.trim()
+  const sanction = data.sanction?.trim() || null
+  if (!data.studentId || !incidentType || incidentType.length > 120 || description.length < 5 || description.length > 4000 || (sanction && sanction.length > 500)) {
+    throw new Error('Enter a valid incident category, description, and sanction.')
+  }
+  const target = await db.query.student.findFirst({
+    where: and(
+      eq(student.id, data.studentId),
+      ...(schoolId ? [eq(student.schoolId, schoolId)] : []),
+      ...(session.user.role === 'SCHOOL_ADMIN' && session.user.adminLevel?.startsWith('HOD_')
+        ? [sql`lower(${student.department}) = ${session.user.department?.toLowerCase() || ''}`]
+        : []),
+    ),
+    columns: { id: true },
+  })
+  if (!target) throw new Error('Student not found in the active school.')
   const recordId = randomUUID()
 
   await db.execute(sql`
@@ -220,9 +286,9 @@ export async function createDisciplinaryRecord(data: {
       ${data.studentId}::uuid,
       ${session.user.id}::uuid,
       CURRENT_DATE,
-      ${data.incidentType},
-      ${data.description},
-      ${data.sanction || null},
+      ${incidentType},
+      ${description},
+      ${sanction},
       'PENDING',
       NOW(),
       NOW()
@@ -230,23 +296,46 @@ export async function createDisciplinaryRecord(data: {
   `)
 
   revalidatePath('/dashboard/admin/disciplinary/cases')
+  revalidatePath('/dashboard/super-admin/disciplinary')
   return { success: true }
 }
 
 export async function resolveDisciplinaryRecord(recordId: string, notes: string) {
-  await requireAdmin()
+  const schoolId = await requireSchoolAdminScope()
+  const session = (await auth.getSession())!
+  if (session.user.role === 'SCHOOL_ADMIN' && !canSchoolAdminAccess(session.user.adminLevel, 'update', 'student')) {
+    throw new Error('Your school administrator role cannot resolve disciplinary cases.')
+  }
+  const safeNotes = notes.trim()
+  if (!safeNotes || safeNotes.length > 4000) throw new Error('Enter resolution notes of up to 4,000 characters.')
 
-  await db.execute(sql`
+  const department = session.user.role === 'SCHOOL_ADMIN' && session.user.adminLevel?.startsWith('HOD_')
+    ? session.user.department?.toLowerCase() || null
+    : null
+  if (session.user.role === 'SCHOOL_ADMIN' && session.user.adminLevel?.startsWith('HOD_') && !department) {
+    throw new Error('HOD department scope is not configured.')
+  }
+
+  const updated = await db.execute(sql`
     UPDATE public.disciplinary_records
     SET
       status = 'RESOLVED',
       resolved_at = NOW(),
-      notes = ${notes},
+      notes = ${safeNotes},
       updated_at = NOW()
     WHERE id = ${recordId}::uuid
+      AND (${schoolId}::text IS NULL OR EXISTS (
+        SELECT 1 FROM public.student s
+        WHERE s.id = disciplinary_records.student_id::text
+          AND (${schoolId}::text IS NULL OR s.schoolid = ${schoolId})
+          AND (${department}::text IS NULL OR lower(s.department) = ${department})
+      ))
+    RETURNING id
   `)
+  if (!Array.from(updated).length) throw new Error('Disciplinary case not found in the active school.')
 
   revalidatePath('/dashboard/admin/disciplinary/cases')
+  revalidatePath('/dashboard/super-admin/disciplinary')
   return { success: true }
 }
 

@@ -1,1 +1,8 @@
-{}
+{
+  "crons": [
+    {
+      "path": "/api/cron/message-media-cleanup",
+      "schedule": "0 */6 * * *"
+    }
+  ]
+}

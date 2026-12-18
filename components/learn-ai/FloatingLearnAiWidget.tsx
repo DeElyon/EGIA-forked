@@ -1,8 +1,9 @@
 'use client'
 
-import { FormEvent, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Bot, LoaderCircle, MessageCircle, Send, Sparkles, X } from 'lucide-react'
+import { useDraggableFab } from '@/components/floating/use-draggable-fab'
 import { toast } from 'sonner'
 import { loadLearnAiHistory, saveLearnAiHistory } from '@/lib/learn-ai-history'
 
@@ -17,6 +18,8 @@ const packages = [
 ] as const
 
 export function FloatingLearnAiWidget() {
+  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 240) }), [])
+  const fab = useDraggableFab<HTMLButtonElement>('fab_pos_learn_ai', defaultPosition)
   const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
   const [messages, setMessages] = useState<Message[]>([])
@@ -147,7 +150,7 @@ export function FloatingLearnAiWidget() {
   if (pathname?.startsWith('/dashboard/learn-ai') || isCbtRoute) return null
 
   return (
-    <div className="fixed bottom-[calc(15rem+env(safe-area-inset-bottom))] right-4 z-[1000] font-sans sm:right-6 lg:bottom-44 lg:right-6">
+    <div style={fab.style} className={`fixed left-0 top-0 z-[1000] font-sans select-none [will-change:transform] ${fab.className}`}>
       {isOpen && (
         <section
           id="learn-ai-panel"
@@ -238,13 +241,16 @@ export function FloatingLearnAiWidget() {
       )}
 
       <button
+        ref={fab.ref}
+        {...fab.handlers}
         type="button"
         onClick={openWidget}
         aria-label={isOpen ? 'Close Learn AI' : 'Open Learn AI'}
         aria-expanded={isOpen}
         aria-controls="learn-ai-panel"
         title="Learn AI"
-        className="grid size-14 place-items-center rounded-2xl border border-emerald-300 bg-emerald-700 text-white shadow-lg transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 motion-reduce:transition-none"
+        draggable={false}
+        className="touch-none cursor-grab active:cursor-grabbing grid size-14 place-items-center rounded-full border border-emerald-300 bg-emerald-700 text-white shadow-lg transition hover:bg-emerald-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 motion-reduce:transition-none"
       >
         {isOpen ? <X className="size-6" aria-hidden="true" /> : <MessageCircle className="size-6" aria-hidden="true" />}
       </button>
