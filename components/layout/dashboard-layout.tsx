@@ -235,7 +235,7 @@ export default function DashboardLayout({
   }[activeRole]
 
   return (
-    <div className="relative flex min-h-screen bg-transparent">
+    <div className="relative flex min-h-dvh bg-transparent">
       {mounted && <DashboardRealtimeSync role={role} />}
       {mounted && activeRole === 'admin' && (
         <SchoolRenewalReminderWidget schoolId={schoolId || null} />
@@ -246,7 +246,7 @@ export default function DashboardLayout({
       {/* Mobile Sidebar backdrop overlay */}
       {isSidebarOpen && (
         <div
-          className="fixed inset-0 bg-black/60 z-40 lg:hidden backdrop-blur-sm animate-in fade-in duration-200"
+          className="fixed inset-0 bg-black/60 z-[2000] lg:hidden backdrop-blur-sm animate-in fade-in duration-200"
           onClick={() => setIsSidebarOpen(false)}
           aria-hidden="true"
         />
@@ -258,12 +258,12 @@ export default function DashboardLayout({
         role={isSidebarOpen ? 'dialog' : undefined}
         aria-modal={isSidebarOpen || undefined}
         aria-label={isSidebarOpen ? 'Navigation Menu' : undefined}
-        className={`z-50 lg:static lg:z-auto ${isSidebarOpen ? 'relative' : 'hidden lg:block'} ${isDesktopSidebarVisible ? '' : 'lg:hidden'}`}
+        className={`${isSidebarOpen ? 'relative z-[2001]' : 'z-50'} lg:static lg:z-auto ${isSidebarOpen ? '' : 'hidden lg:block'} ${isDesktopSidebarVisible ? '' : 'lg:hidden'}`}
       >
         <Sidebar role={activeRole} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
       </div>
 
-      <div className="flex min-h-screen min-w-0 flex-1 flex-col">
+      <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <header
           aria-hidden={isSidebarOpen || undefined}
           className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90 sm:h-20 sm:px-6"

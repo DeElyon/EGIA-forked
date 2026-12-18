@@ -93,7 +93,7 @@ export function MobileNav({ role, isSidebarOpen, onOpenSidebar }: MobileNavProps
     <nav
       aria-label="Mobile navigation"
       aria-hidden={isSidebarOpen || undefined}
-      className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-700 shadow-[0_-10px_25px_rgba(0,0,0,0.12)] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
+      className="mobile-bottom-nav fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-white/95 dark:bg-slate-900/95 backdrop-blur-xl border-t border-slate-200 dark:border-slate-700 shadow-[0_-10px_25px_rgba(0,0,0,0.12)] px-2 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))]"
     >
       <div className="mx-auto flex max-w-md items-center justify-around gap-1">
         {roleConfig.items.map((item) => {
@@ -116,7 +116,7 @@ export function MobileNav({ role, isSidebarOpen, onOpenSidebar }: MobileNavProps
                   isActive ? roleConfig.activeColor : 'text-slate-500 group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-white'
                 )}
               />
-              <span className={cn('text-[10px] font-bold mt-0.5 tracking-tight', isActive ? roleConfig.activeColor : 'text-slate-600 dark:text-slate-400')}>
+              <span className={cn('mobile-nav-label text-[10px] font-bold mt-0.5 tracking-tight', isActive ? roleConfig.activeColor : 'text-slate-600 dark:text-slate-400')}>
                 {item.label}
               </span>
             </Link>
@@ -133,7 +133,7 @@ export function MobileNav({ role, isSidebarOpen, onOpenSidebar }: MobileNavProps
               className="flex min-w-0 flex-1 flex-col items-center justify-center rounded-2xl px-1 py-1.5 text-slate-600 hover:text-slate-950 hover:bg-slate-100 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800/60 transition-all duration-200 group"
         >
           <Menu className="w-5 h-5 text-slate-500 group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-white transition-transform duration-200 group-hover:scale-110" />
-          <span className="text-[10px] font-bold text-slate-600 mt-0.5 tracking-tight group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-white">
+          <span className="mobile-nav-label text-[10px] font-bold text-slate-600 mt-0.5 tracking-tight group-hover:text-slate-900 dark:text-slate-400 dark:group-hover:text-white">
             Menu
           </span>
         </button>

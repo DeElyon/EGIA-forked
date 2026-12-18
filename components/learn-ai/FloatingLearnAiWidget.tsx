@@ -19,7 +19,7 @@ const packages = [
 ] as const
 
 export function FloatingLearnAiWidget() {
-  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 240) }), [])
+  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 248) }), [])
   const fab = useDraggableFab<HTMLButtonElement>('fab_pos_learn_ai', defaultPosition)
   const pathname = usePathname()
   const [isOpen, setIsOpen] = useState(false)
