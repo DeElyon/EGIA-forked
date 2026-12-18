@@ -261,8 +261,7 @@
   color: rgb(148 163 184);
 }
 
-.dark .sidebar-surface .hover\\:bg-white\\/70:hover,
-.dark .sidebar-surface .hover\\:bg-white\\/80:hover {
+.dark .sidebar-surface .sidebar-nav-hover:hover {
   background-color: rgb(30 41 59 / 80%);
 }
 

@@ -439,7 +439,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
                     aria-label={`${group.label}, ${group.links.length} items`}
                     onClick={() => setOpenGroups((current) => ({ ...current, [group.id]: !expanded }))}
                     className={cn(
-                      'group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors',
+                      'sidebar-nav-hover group flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold transition-colors',
                       groupIsActive ? 'text-slate-950' : 'text-slate-600 hover:bg-white/70 hover:text-slate-950',
                     )}
                   >
@@ -458,7 +458,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
                             onClick={onClose}
                             aria-current={isActive ? 'page' : undefined}
                             className={cn(
-                              'group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
+                              'sidebar-nav-hover group flex min-h-10 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors',
                               isActive
                                 ? config.activeColor
                                 : 'text-slate-600 hover:bg-white/80 hover:text-slate-950',
