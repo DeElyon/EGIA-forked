@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import {
   Send, Search, MoreVertical,
-  Paperclip, Smile, Image as ImageIcon,
+  Image as ImageIcon,
   User, CheckCheck, Phone, Video, Plus,
   Hash, Trash, Users, X
 } from 'lucide-react'
@@ -20,9 +20,26 @@ import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { getSchoolStudentControlsAction } from '@/app/actions/school-controls'
+import { moderateMessage } from '@/lib/moderation'
+import { getSchoolLocalHour, isWithinMessagingHours } from '@/lib/messaging/controls'
 
 interface UnifiedChatProps {
   role: 'admin' | 'teacher' | 'parent' | 'student'
+}
+
+function renderSafeMessageContent(content: string) {
+  const parts = content.split(/((?:https?:\/\/|www\.)[^\s<>]+)/gi)
+  return parts.map((part, index) => {
+    if (!/^(?:https?:\/\/|www\.)/i.test(part)) return part
+    if (!moderateMessage(part).allowed) return <span key={index}>{part}</span>
+    try {
+      const url = new URL(part.startsWith('www.') ? `https://${part}` : part)
+      if (!['http:', 'https:'].includes(url.protocol)) return <span key={index}>{part}</span>
+      return <a key={index} href={url.href} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 break-all">{part}</a>
+    } catch {
+      return <span key={index}>{part}</span>
+    }
+  })
 }
 
 export default function UnifiedChat({ role }: UnifiedChatProps) {
@@ -37,11 +54,11 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
     if (role !== 'student') return
     getSchoolStudentControlsAction()
       .then(controls => {
-        const currentHour = new Date().getHours()
+        const currentHour = getSchoolLocalHour()
         if (!controls.messagingAllowed) {
           setMessagingLocked(true)
           setMessagingLockReason('Messaging is currently disabled by your school administration.')
-        } else if (currentHour < controls.messagingStartHour || currentHour >= controls.messagingEndHour) {
+        } else if (!isWithinMessagingHours(currentHour, controls.messagingStartHour, controls.messagingEndHour)) {
           setMessagingLocked(true)
           setMessagingLockReason(`Messaging is allowed between ${controls.messagingStartHour}:00 and ${controls.messagingEndHour}:00. Current time is outside permitted hours.`)
         } else {
@@ -62,6 +79,9 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
   const [selectedChat, setSelectedChat] = useState<any>(null)
   const [messages, setMessages] = useState<any[]>([])
   const [newMessage, setNewMessage] = useState('')
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([])
+  const [uploading, setUploading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const [loading, setLoading] = useState(true)
   const [currentUserId, setCurrentUserId] = useState<string>('')
 
@@ -122,6 +142,7 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
   }, [])
 
   useRealtimeSubscription('message', handleMessageRealtime)
+  useRealtimeSubscription('message_media_review', handleMessageRealtime)
   useRealtimeSubscription('conversation', handleConversationRealtime)
   useRealtimeSubscription('conversation_participant', handleConversationRealtime)
 
@@ -165,18 +186,32 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
       return
     }
 
-    if (!newMessage.trim() || !selectedChat) return
+    if ((!newMessage.trim() && selectedFiles.length === 0) || !selectedChat || uploading) return
 
     const text = newMessage
-    setNewMessage('')
+    setUploading(true)
 
     try {
-      await sendMessage(selectedChat.id, text)
+      const attachments: Array<{ path: string; name: string; contentType: string; size: number }> = []
+      for (const file of selectedFiles) {
+        const form = new FormData()
+        form.set('conversationId', selectedChat.id)
+        form.set('file', file)
+        const upload = await fetch('/api/messages/attachments', { method: 'POST', body: form })
+        const result = await upload.json()
+        if (!upload.ok || !result.attachment) throw new Error(result.error || 'The attachment could not be uploaded.')
+        attachments.push(result.attachment)
+      }
+      await sendMessage(selectedChat.id, text, attachments)
+      setNewMessage('')
+      setSelectedFiles([])
       fetchMessages(selectedChat.id)
+      if (attachments.length) toast.info('Your media was sent for school review. It will appear to participants after approval.')
     } catch (error: any) {
       console.error('Failed to send message:', error)
       toast.error(error?.message || 'Failed to send message')
-      setNewMessage(text)
+    } finally {
+      setUploading(false)
     }
   }
 
@@ -384,12 +419,40 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
                              ? `${theme.primary} text-white rounded-tr-none`
                              : 'bg-white text-slate-800 rounded-tl-none'
                          }`}>
-                            <p className="text-sm font-bold leading-relaxed break-words text-left" dir="ltr">{msg.content}</p>
+                            {msg.content && <p className="text-sm font-bold leading-relaxed break-words text-left" dir="ltr">{renderSafeMessageContent(msg.content)}</p>}
+                            {Array.isArray(msg.attachments) && msg.attachments.map((attachment: any) => (
+                              <div key={attachment.path} className="mt-2 text-left">
+                                {attachment.status === 'APPROVED' && attachment.url ? (
+                                  attachment.contentType.startsWith('image/') ? (
+                                    <a href={attachment.url} target="_blank" rel="noopener noreferrer" aria-label={`Open approved image ${attachment.name}`}>
+                                      {/* The upload API validates image signatures and serves only approved private media. */}
+                                      <img src={attachment.url} alt={attachment.name} loading="lazy" className="max-h-72 max-w-full rounded-xl object-contain" />
+                                    </a>
+                                  ) : (
+                                    <video src={attachment.url} controls preload="metadata" className="max-h-72 max-w-full rounded-xl" aria-label={attachment.name} />
+                                  )
+                                ) : (
+                                  <p className="rounded-lg bg-slate-900/10 px-3 py-2 text-xs font-semibold">
+                                    {attachment.status === 'PENDING_REVIEW' ? `Media awaiting school review: ${attachment.name}` : 'This attachment is unavailable.'}
+                                  </p>
+                                )}
+                              </div>
+                            ))}
                          </div>
                          <div className={`flex items-center gap-2 ${isMe ? 'justify-end' : 'justify-start'} px-4`}>
-                            <span className="text-[10px] font-bold text-slate-400">
-                              {msg.createdAt ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}
-                            </span>
+                            {msg.createdAt ? (() => {
+                              const sentAt = new Date(msg.createdAt)
+                              if (Number.isNaN(sentAt.getTime())) return null
+                              return (
+                                <time
+                                  dateTime={sentAt.toISOString()}
+                                  title={sentAt.toLocaleString()}
+                                  className="text-[10px] font-bold text-slate-400"
+                                >
+                                  {sentAt.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                                </time>
+                              )
+                            })() : null}
                             {isMe && <CheckCheck className="w-3 h-3 text-emerald-500" />}
 
                             {role === 'admin' && (
@@ -410,23 +473,35 @@ export default function UnifiedChat({ role }: UnifiedChatProps) {
 
             {/* Message Input */}
             <div className="p-3 sm:p-6 md:px-12 bg-white">
+              {selectedFiles.length > 0 && <div className="mb-2 flex flex-wrap gap-2">{selectedFiles.map((file, index) => <span key={`${file.name}-${index}`} className="flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-700">{file.name}<button type="button" aria-label={`Remove ${file.name}`} onClick={() => setSelectedFiles((files) => files.filter((_, fileIndex) => fileIndex !== index))}><X size={14} /></button></span>)}</div>}
               <div className={`flex items-center gap-2 sm:gap-4 bg-slate-50 p-2 sm:p-3 rounded-[2.5rem] border-2 border-transparent focus-within:${theme.border} focus-within:bg-white transition-all shadow-inner w-full`}>
-                 <Button variant="ghost" size="icon" className="hidden sm:flex text-slate-400 rounded-full hover:bg-white shrink-0"><ImageIcon size={20} /></Button>
-                 <Button variant="ghost" size="icon" className="hidden sm:flex text-slate-400 rounded-full hover:bg-white shrink-0"><Paperclip size={20} /></Button>
+                 <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" multiple className="sr-only" onChange={(event) => {
+                   const incoming = Array.from(event.currentTarget.files || [])
+                   const valid = incoming.filter((file) => file.size > 0 && file.size <= 50 * 1024 * 1024 && /^(image\/(jpeg|png|webp)|video\/(mp4|webm))$/.test(file.type))
+                   if (valid.length !== incoming.length) toast.error('Use JPEG, PNG, WebP, MP4, or WebM files up to 50 MB each.')
+                   setSelectedFiles((files) => {
+                     const combined = [...files, ...valid]
+                     if (combined.length > 5) toast.error('A message can include at most five files.')
+                     return combined.slice(0, 5)
+                   })
+                   event.currentTarget.value = ''
+                 }} />
+                 <Button type="button" variant="ghost" size="icon" onClick={() => fileInputRef.current?.click()} aria-label="Attach images or videos" className="text-slate-400 rounded-full hover:bg-white shrink-0"><ImageIcon size={20} /></Button>
                  <Input
                    placeholder="Type a message..."
                    dir="ltr"
                    className="flex-1 min-w-0 bg-transparent border-none focus-visible:ring-0 text-sm font-bold h-10 shadow-none text-left"
                    value={newMessage}
                    onChange={(e) => setNewMessage(e.target.value)}
-                   onKeyDown={(e) => e.key === 'Enter' && handleSendMessage()}
+                   onKeyDown={(e) => e.key === 'Enter' && !e.shiftKey && handleSendMessage()}
                  />
-                 <Button variant="ghost" size="icon" className="hidden sm:flex text-slate-400 rounded-full hover:bg-white shrink-0"><Smile size={20} /></Button>
                  <Button
+                   type="button"
+                   disabled={uploading || (!newMessage.trim() && selectedFiles.length === 0)}
                    className={`${theme.primary} ${theme.hover} w-10 h-10 sm:w-12 sm:h-12 rounded-full shadow-lg shrink-0`}
                    onClick={handleSendMessage}
                  >
-                    <Send className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
+                    {uploading ? <span className="text-xs text-white">…</span> : <Send className="w-4 h-4 sm:w-5 sm:h-5 text-white" />}
                  </Button>
               </div>
             </div>

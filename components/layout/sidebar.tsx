@@ -100,6 +100,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         { label: 'Dispute Resolution', icon: Shield, href: '/dashboard/super-admin/disputes' },
         { label: 'Active Schools', icon: School, href: '/dashboard/super-admin/schools' },
         { label: 'User Management & Suspensions', icon: Users, href: '/dashboard/super-admin/users' },
+        { label: 'Disciplinary Records', icon: ShieldAlert, href: '/dashboard/super-admin/disciplinary' },
         { label: 'Student Gifting', icon: Award, href: '/dashboard/super-admin/gifts' },
         { label: 'CBT Approvals', icon: GraduationCap, href: '/dashboard/super-admin/cbts' },
         { label: 'Real-Time Wallets & Ledger', icon: Wallet, href: '/dashboard/super-admin/wallets' },

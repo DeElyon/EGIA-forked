@@ -1,12 +1,15 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useCallback } from 'react'
 import { MessageSquare, Phone, Mail, X, ExternalLink, HelpCircle, Send, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
+import { useDraggableFab } from '@/components/floating/use-draggable-fab'
 import { subscribeToTable, unsubscribeFromTable } from '@/utils/supabase/client'
 import { createSupportTicket, getSupportTicketReplies } from '@/app/actions/support'
 import { toast } from 'sonner'
 
 export function FloatingSupportWidget() {
+  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 190) }), [])
+  const fab = useDraggableFab<HTMLButtonElement>('fab_pos_secondary', defaultPosition)
   const [isOpen, setIsOpen] = useState(false)
   const [mode, setMode] = useState<'HOME' | 'SUBMIT' | 'MY_TICKETS'>('HOME')
 
@@ -104,7 +107,10 @@ export function FloatingSupportWidget() {
   }
 
   return (
-    <div className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] right-4 z-[999] font-sans sm:right-6 lg:bottom-24 lg:right-6">
+    <div
+      style={fab.style}
+      className={`fixed left-0 top-0 z-[1000] font-sans select-none [will-change:transform] ${fab.className}`}
+    >
       {isOpen && (
         <div
           id="support-widget-panel"
@@ -355,7 +361,9 @@ export function FloatingSupportWidget() {
           <span className="relative inline-flex rounded-full h-4 w-4 bg-emerald-500 border-2 border-slate-950"></span>
         </span>
         <button
+          {...fab.handlers}
           type="button"
+          ref={fab.ref}
           onClick={() => {
             if (!isOpen) window.dispatchEvent(new Event('support-widget-open'))
             setIsOpen(!isOpen)
@@ -363,7 +371,8 @@ export function FloatingSupportWidget() {
           aria-label={isOpen ? "Close live support panel" : "Open live support panel"}
           aria-expanded={isOpen}
           aria-controls="support-widget-panel"
-          className="size-14 sm:size-16 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 text-slate-950 font-black flex items-center justify-center shadow-lg transition-all duration-300 motion-reduce:transition-none hover:scale-105 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 border border-emerald-300/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+          className="touch-none cursor-grab active:cursor-grabbing size-14 sm:size-16 rounded-full bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 text-slate-950 font-black flex items-center justify-center shadow-lg transition-all duration-300 motion-reduce:transition-none hover:scale-105 active:scale-95 motion-reduce:hover:scale-100 motion-reduce:active:scale-100 border border-emerald-300/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950"
+          draggable={false}
         >
           {isOpen ? (
             <X className="w-7 h-7 text-slate-950" aria-hidden="true" />

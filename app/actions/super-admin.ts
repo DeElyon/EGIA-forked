@@ -305,23 +305,52 @@ export async function recordDisciplinaryAction(data: {
   actionType: 'WARNING' | 'SUSPENSION' | 'PROBATION' | 'EXPULSION'
 }) {
   try {
-    await checkSuperAdminPermission()
+    const actor = await checkSuperAdminPermission()
+    const title = data.title.trim()
+    const description = data.description.trim()
+    if (!data.userId || !['WARNING', 'SUSPENSION', 'PROBATION', 'EXPULSION'].includes(data.actionType) ||
+      !title || title.length > 160 || description.length < 5 || description.length > 4000) {
+      throw new Error('Enter a title and description (up to 4,000 characters) for this action.')
+    }
 
-    // Record system notification for user
-    await db.insert(notification).values({
-      id: `disc_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      userId: data.userId,
-      title: `DISCIPLINARY NOTICE: ${data.actionType}`,
-      message: `${data.title}: ${data.description}`,
-      type: 'DISCIPLINARY',
-      createdAt: new Date()
+    const target = await db.query.user.findFirst({
+      where: eq(user.id, data.userId),
+      columns: { id: true, schoolId: true },
+      with: { userRole: true },
+    })
+    if (!target) throw new Error('Target account not found.')
+
+    const studentRecord = target.userRole?.role === 'STUDENT' || target.userRole?.role === 'PUPIL'
+      ? await db.query.student.findFirst({ where: eq(student.userId, target.id) })
+      : null
+    await db.transaction(async (tx) => {
+      await tx.insert(notification).values({
+        id: randomUUID(),
+        userId: data.userId,
+        title: `DISCIPLINARY NOTICE: ${data.actionType}`,
+        message: `${title}: ${description}`,
+        type: 'DISCIPLINARY',
+        createdAt: new Date()
+      })
+      if (studentRecord) {
+        await tx.execute(sql`
+          INSERT INTO public.disciplinary_records (
+            id, student_id, reported_by_id, incident_date, incident_type, description, sanction, status, created_at, updated_at
+          ) VALUES (
+            ${randomUUID()}::uuid, ${studentRecord.id}, ${actor.id}, CURRENT_DATE,
+            ${`SUPER_ADMIN ${data.actionType}: ${title}`}, ${description}, ${data.actionType}, 'PENDING', NOW(), NOW()
+          )
+        `)
+      }
     })
 
     if (data.actionType === 'SUSPENSION' || data.actionType === 'EXPULSION') {
-      await toggleUserSuspensionAction(data.userId, true, data.description)
+      await toggleUserSuspensionAction(data.userId, true, description)
     }
 
     revalidatePath('/dashboard/super-admin')
+    revalidatePath('/dashboard/admin/disciplinary/cases')
+    revalidatePath('/dashboard/super-admin/disciplinary')
     return { success: true }
   } catch (error: any) {
     return sanitizeServerError('recordDisciplinaryAction', error, 'Unable to record disciplinary action.')

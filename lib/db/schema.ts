@@ -872,6 +872,27 @@ export const message = pgTable('message', {
   foreignKey({ columns: [t.schoolId], foreignColumns: [school.id] }).onDelete('set null'),
 ])
 
+export const messageMediaReview = pgTable('message_media_review', {
+  id: text('id').primaryKey(),
+  messageId: text('message_id').notNull(),
+  conversationId: text('conversation_id').notNull(),
+  schoolId: text('school_id'),
+  uploaderId: text('uploader_id').notNull(),
+  storagePath: text('storage_path').notNull().unique(),
+  fileName: text('file_name').notNull(),
+  contentType: text('content_type').notNull(),
+  fileSize: integer('file_size').notNull(),
+  status: text('status').notNull().default('PENDING_REVIEW'),
+  reviewedBy: text('reviewed_by'),
+  reviewedAt: timestamp('reviewed_at', { withTimezone: true }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [
+  foreignKey({ columns: [t.messageId], foreignColumns: [message.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.conversationId], foreignColumns: [conversation.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.uploaderId], foreignColumns: [user.id] }).onDelete('cascade'),
+  foreignKey({ columns: [t.reviewedBy], foreignColumns: [user.id] }).onDelete('set null'),
+])
+
 export const notification = pgTable('notification', {
   id: text('id').primaryKey(),
   userId: text('userId').notNull(),

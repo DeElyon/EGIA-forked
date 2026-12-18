@@ -7,15 +7,32 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Loader2, ShieldAlert, CheckCircle, AlertOctagon } from 'lucide-react'
-import { getAdminDisciplinaryRecords, createDisciplinaryRecord, resolveDisciplinaryRecord } from '@/app/actions/admin-ops'
-import { getAllStudents } from '@/app/actions/admin'
+import { Loader2, ShieldAlert, CheckCircle, AlertOctagon, Eye, XCircle } from 'lucide-react'
+import { getAdminDisciplinaryRecords, getDisciplinaryStudents, createDisciplinaryRecord, resolveDisciplinaryRecord } from '@/app/actions/admin-ops'
+import { getPendingMessageMedia, reviewMessageMedia } from '@/app/actions/messaging'
 import { useRealtimeSubscription } from '@/hooks/useRealtimeSubscription'
 import { toast } from 'sonner'
 
-export default function AdminDisciplinaryCasesPage() {
-  const [cases, setCases] = useState<any[]>([])
-  const [students, setStudents] = useState<any[]>([])
+type StudentOption = Awaited<ReturnType<typeof getDisciplinaryStudents>>[number]
+type PendingMediaItem = Awaited<ReturnType<typeof getPendingMessageMedia>>[number]
+type DisciplinaryCase = {
+  id: string
+  incident_type: string
+  status: string
+  student_name: string
+  admissionnumber: string
+  description: string
+  sanction: string | null
+  notes: string | null
+  incident_date: string | Date
+  reported_by_name: string | null
+}
+
+export function DisciplinaryCasesPage({ dashboardRole = 'admin' }: { dashboardRole?: 'admin' | 'super-admin' }) {
+  const [cases, setCases] = useState<DisciplinaryCase[]>([])
+  const [pendingMedia, setPendingMedia] = useState<PendingMediaItem[]>([])
+  const [reviewingMediaId, setReviewingMediaId] = useState<string | null>(null)
+  const [students, setStudents] = useState<StudentOption[]>([])
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [resolvingId, setResolvingId] = useState<string | null>(null)
@@ -31,11 +48,11 @@ export default function AdminDisciplinaryCasesPage() {
     try {
       const list = await getAdminDisciplinaryRecords()
       setCases(list || [])
-      const std = await getAllStudents()
+      const std = await getDisciplinaryStudents()
       setStudents(std || [])
-      if (std && std.length > 0) {
-        setStudentId(std[0].id)
-      }
+      const media = await getPendingMessageMedia()
+      setPendingMedia(media || [])
+      if (std && std.length > 0) setStudentId((current) => current || std[0].id)
     } catch (err) {
       console.error(err)
     } finally {
@@ -52,6 +69,20 @@ export default function AdminDisciplinaryCasesPage() {
     loadData()
     toast('Disciplinary records updated in real time')
   })
+  useRealtimeSubscription('message_media_review', () => { void loadData() })
+
+  const handleReviewMedia = async (id: string, approved: boolean) => {
+    setReviewingMediaId(id)
+    try {
+      await reviewMessageMedia(id, approved)
+      toast.success(approved ? 'Media approved for the conversation.' : 'Media rejected and removed.')
+      await loadData()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Media review failed.')
+    } finally {
+      setReviewingMediaId(null)
+    }
+  }
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -69,8 +100,8 @@ export default function AdminDisciplinaryCasesPage() {
       setDescription('')
       setSanction('')
       await loadData()
-    } catch (err: any) {
-      toast.error(err.message || 'Action failed')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Action failed')
     } finally {
       setSubmitting(false)
     }
@@ -85,15 +116,15 @@ export default function AdminDisciplinaryCasesPage() {
       await resolveDisciplinaryRecord(id, notes)
       toast.success('Disciplinary case resolved!')
       await loadData()
-    } catch (err: any) {
-      toast.error(err.message || 'Action failed')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Action failed')
     } finally {
       setResolvingId(null)
     }
   }
 
   return (
-    <DashboardLayout role="admin">
+    <DashboardLayout role={dashboardRole}>
       <div className="p-8 max-w-7xl mx-auto space-y-10 min-h-screen">
         <div>
           <h1 className="text-4xl font-black text-slate-900 tracking-tight mb-2">Disciplinary Incident Desk</h1>
@@ -183,6 +214,30 @@ export default function AdminDisciplinaryCasesPage() {
 
             {/* Cases List */}
             <div className="lg:col-span-2 space-y-6">
+              <Card className="border border-amber-200 shadow-lg shadow-amber-100/50 rounded-3xl bg-white p-6 space-y-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-xl font-black text-slate-900">Message media review</h3>
+                    <p className="text-sm text-slate-500">Images and videos stay private until approved. Rejected files are deleted immediately.</p>
+                  </div>
+                  <Badge className="bg-amber-100 text-amber-900">{pendingMedia.length} awaiting</Badge>
+                </div>
+                {pendingMedia.length === 0 ? <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-500">No media is waiting for review.</p> : (
+                  <div className="grid gap-4 md:grid-cols-2">
+                    {pendingMedia.map((item) => <article key={item.id} className="space-y-3 rounded-2xl border border-slate-200 p-3">
+                      <p className="text-xs font-bold text-slate-700">{item.senderName} · {new Date(item.createdAt).toLocaleString()}</p>
+                      <p className="break-words text-sm text-slate-600">{item.content || 'Media only message'}</p>
+                      {item.reviewUrl && item.contentType.startsWith('image/') ? <img src={item.reviewUrl} alt={`Media uploaded by ${item.senderName} for moderation review`} className="max-h-64 w-full rounded-xl object-contain bg-slate-950" /> : null}
+                      {item.reviewUrl && item.contentType.startsWith('video/') ? <video src={item.reviewUrl} controls preload="metadata" className="max-h-64 w-full rounded-xl bg-slate-950" aria-label={`Media uploaded by ${item.senderName} for moderation review`} /> : null}
+                      {!item.reviewUrl && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-700">Preview unavailable. Reject this file to remove it.</p>}
+                      <div className="flex gap-2">
+                        <Button type="button" onClick={() => void handleReviewMedia(item.id, true)} disabled={!item.reviewUrl || reviewingMediaId === item.id} className="flex-1 bg-emerald-700 text-white hover:bg-emerald-800"><Eye className="mr-2 size-4" />Approve</Button>
+                        <Button type="button" onClick={() => void handleReviewMedia(item.id, false)} disabled={reviewingMediaId === item.id} variant="outline" className="flex-1 border-rose-300 text-rose-700 hover:bg-rose-50"><XCircle className="mr-2 size-4" />Reject & delete</Button>
+                      </div>
+                    </article>)}
+                  </div>
+                )}
+              </Card>
               <h3 className="text-xl font-black text-slate-900 ml-2">Active Incident Ledger</h3>
               {cases.length === 0 ? (
                 <div className="p-16 bg-white border border-slate-100 rounded-[2.5rem] text-center text-slate-400">
@@ -260,4 +315,8 @@ export default function AdminDisciplinaryCasesPage() {
       </div>
     </DashboardLayout>
   )
+}
+
+export default function AdminDisciplinaryCasesPage() {
+  return <DisciplinaryCasesPage dashboardRole="admin" />
 }
