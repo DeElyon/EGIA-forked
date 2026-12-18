@@ -4,9 +4,43 @@ import { useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouse
 
 type Point = { x: number; y: number }
 
+function getViewportSize() {
+  const visualViewport = window.visualViewport
+  return {
+    width: visualViewport?.width ?? window.innerWidth,
+    height: visualViewport?.height ?? window.innerHeight,
+  }
+}
+
+function getSafeAreaInsets() {
+  const styles = window.getComputedStyle(document.documentElement)
+  const readInset = (name: string) => Number.parseFloat(styles.getPropertyValue(name)) || 0
+  return {
+    top: readInset('--viewport-safe-area-top'),
+    right: readInset('--viewport-safe-area-right'),
+    bottom: readInset('--viewport-safe-area-bottom'),
+    left: readInset('--viewport-safe-area-left'),
+  }
+}
+
+export function getFloatingPanelLayout(position: Point | null, buttonHeight: number) {
+  if (!position || typeof window === 'undefined') {
+    return { placement: 'above' as const, maxHeight: undefined }
+  }
+
+  const viewport = getViewportSize()
+  const safeArea = getSafeAreaInsets()
+  const aboveSpace = position.y - safeArea.top - 12
+  const belowSpace = viewport.height - position.y - buttonHeight - 12 - safeArea.bottom
+  const placement = belowSpace > aboveSpace ? 'below' : 'above'
+  const availableSpace = Math.max(80, Math.floor(Math.max(aboveSpace, belowSpace) - 16))
+  return { placement, maxHeight: `${availableSpace}px` }
+}
+
 export function useDraggableFab<T extends HTMLElement = HTMLElement>(storageKey: string, defaultPosition: (width: number, height: number) => Point) {
   const elementRef = useRef<T>(null)
   const positionRef = useRef<Point>({ x: 8, y: 8 })
+  const safeAreaRef = useRef({ top: 0, right: 0, bottom: 0, left: 0 })
   const pointerRef = useRef<{ id: number; x: number; y: number; origin: Point; moved: boolean } | null>(null)
   const suppressClickRef = useRef(false)
   const [position, setPosition] = useState<Point | null>(null)
@@ -16,9 +50,11 @@ export function useDraggableFab<T extends HTMLElement = HTMLElement>(storageKey:
     const element = elementRef.current
     const width = element?.offsetWidth ?? 52
     const height = element?.offsetHeight ?? 52
+    const viewport = getViewportSize()
+    const safeArea = safeAreaRef.current
     return {
-      x: Math.min(Math.max(8, point.x), Math.max(8, window.innerWidth - width - 8)),
-      y: Math.min(Math.max(8, point.y), Math.max(8, window.innerHeight - height - 8)),
+      x: Math.min(Math.max(8 + safeArea.left, point.x), Math.max(8 + safeArea.left, viewport.width - width - 8 - safeArea.right)),
+      y: Math.min(Math.max(8 + safeArea.top, point.y), Math.max(8 + safeArea.top, viewport.height - height - 8 - safeArea.bottom)),
     }
   }, [])
 
@@ -30,6 +66,7 @@ export function useDraggableFab<T extends HTMLElement = HTMLElement>(storageKey:
   }, [clamp])
 
   useEffect(() => {
+    safeAreaRef.current = getSafeAreaInsets()
     let saved: Point | null = null
     try {
       const raw = localStorage.getItem(storageKey)
@@ -41,15 +78,21 @@ export function useDraggableFab<T extends HTMLElement = HTMLElement>(storageKey:
         }
       }
     } catch { /* Ignore unavailable storage or malformed saved positions. */ }
-    const initial = saved ?? defaultPosition(window.innerWidth, window.innerHeight)
+    const viewport = getViewportSize()
+    const initial = saved ?? defaultPosition(viewport.width, viewport.height)
     commit(initial)
 
-    const reClamp = () => commit(positionRef.current)
+    const reClamp = () => {
+      safeAreaRef.current = getSafeAreaInsets()
+      commit(positionRef.current)
+    }
     window.addEventListener('resize', reClamp)
     window.addEventListener('orientationchange', reClamp)
+    window.visualViewport?.addEventListener('resize', reClamp)
     return () => {
       window.removeEventListener('resize', reClamp)
       window.removeEventListener('orientationchange', reClamp)
+      window.visualViewport?.removeEventListener('resize', reClamp)
     }
   }, [commit, defaultPosition, storageKey])
 
@@ -94,6 +137,7 @@ export function useDraggableFab<T extends HTMLElement = HTMLElement>(storageKey:
 
   return {
     ref: elementRef,
+    position,
     style: {
       visibility: position ? ('visible' as const) : ('hidden' as const),
       ...(position ? { transform: `translate3d(${position.x}px, ${position.y}px, 0)` } : {}),

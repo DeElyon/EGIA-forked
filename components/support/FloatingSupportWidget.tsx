@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from 'react'
 import { MessageSquare, Phone, Mail, X, ExternalLink, HelpCircle, Send, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
-import { useDraggableFab } from '@/components/floating/use-draggable-fab'
+import { getFloatingPanelLayout, useDraggableFab } from '@/components/floating/use-draggable-fab'
+import { FloatingPortal } from '@/components/floating/FloatingPortal'
 import { subscribeToTable, unsubscribeFromTable } from '@/utils/supabase/client'
 import { createSupportTicket, getSupportTicketReplies } from '@/app/actions/support'
 import { toast } from 'sonner'
@@ -106,7 +107,11 @@ export function FloatingSupportWidget() {
     }
   }
 
+  const fabHeight = fab.ref.current?.offsetHeight ?? 56
+  const panelLayout = getFloatingPanelLayout(fab.position, fabHeight)
+
   return (
+    <FloatingPortal>
     <div
       style={fab.style}
       className={`fixed left-0 top-0 z-[1000] font-sans select-none [will-change:transform] ${fab.className}`}
@@ -117,7 +122,8 @@ export function FloatingSupportWidget() {
           role="dialog"
           aria-label="EL LEARNERS Support Panel"
           aria-modal="true"
-          className="mb-3 max-h-[calc(100dvh-12rem)] w-[min(24rem,calc(100vw-2rem))] overflow-y-auto bg-slate-950 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-2xl text-white animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4 lg:max-h-[calc(100dvh-8rem)]"
+          style={{ maxHeight: panelLayout.maxHeight }}
+          className={`${panelLayout.placement === 'below' ? 'floating-panel-below' : 'floating-panel-above'} floating-support-panel absolute right-0 overflow-y-auto rounded-2xl border border-slate-800 bg-slate-950 p-4 text-white shadow-2xl sm:p-5 animate-in fade-in slide-in-from-bottom-4 duration-300 motion-reduce:animate-none motion-reduce:transition-none space-y-4`}
         >
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-800 pb-3">
@@ -382,5 +388,6 @@ export function FloatingSupportWidget() {
         </button>
       </div>
     </div>
+    </FloatingPortal>
   )
 }

@@ -48,6 +48,10 @@
 }
 
 :root {
+  --viewport-safe-area-top: env(safe-area-inset-top, 0px);
+  --viewport-safe-area-right: env(safe-area-inset-right, 0px);
+  --viewport-safe-area-bottom: env(safe-area-inset-bottom, 0px);
+  --viewport-safe-area-left: env(safe-area-inset-left, 0px);
   --background: oklch(1 0 0);
   --foreground: oklch(0.145 0 0);
   --card: oklch(1 0 0);
@@ -371,8 +375,54 @@ body > :not(.app-wave-backdrop) {
   cursor: grabbing !important;
 }
 
+.live-connection-pill {
+  position: fixed;
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 900;
+  display: inline-flex;
+  width: max-content;
+  max-width: min(180px, calc(100vw - 24px));
+  box-sizing: border-box;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 11px;
+  border: 1px solid rgb(16 185 129 / 25%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 95%);
+  box-shadow: 0 4px 14px rgb(15 23 42 / 12%);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  color: #065f46;
+  font: 600 12px/1 system-ui, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.floating-panel-above {
+  bottom: calc(100% + 0.75rem);
+}
+
+.floating-panel-below {
+  top: calc(100% + 0.75rem);
+}
+
+.floating-support-panel {
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.floating-learn-ai-panel {
+  width: min(26rem, calc(100vw - 2rem));
+}
+
+.dark .live-connection-pill {
+  background: rgb(15 23 42 / 95%);
+}
+
 .status-pulse {
+  inset: 0;
   animation: status-pulse-ring 1.8s cubic-bezier(.4, 0, .6, 1) infinite;
+  pointer-events: none;
 }
 
 @keyframes status-pulse-ring {
@@ -382,4 +432,12 @@ body > :not(.app-wave-backdrop) {
 
 @media (prefers-reduced-motion: reduce) {
   .status-pulse { animation: none; }
+}
+
+@media (max-width: 359px) {
+  .live-connection-pill {
+    gap: 4px;
+    padding: 7px 8px;
+    font-size: 10px;
+  }
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { Wifi, WifiOff } from "lucide-react";
+import { FloatingPortal } from "@/components/floating/FloatingPortal";
 import { useRealtime } from "./RealtimeProvider";
 
 export function LiveIndicator() {
@@ -10,11 +11,8 @@ export function LiveIndicator() {
   const label = offline ? "Offline" : connected ? "Live data connected" : "Connecting…";
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className="fixed bottom-[calc(16px+env(safe-area-inset-bottom,0px))] right-4 z-[900] inline-flex w-max max-w-[180px] items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/25 bg-white/95 px-2.5 py-2 text-[11px] font-semibold leading-none text-emerald-800 shadow-lg shadow-slate-900/10 backdrop-blur-md dark:bg-slate-900/95 sm:right-4 sm:px-3 sm:text-xs"
-    >
+    <FloatingPortal>
+    <div role="status" aria-live="polite" data-state={offline ? "offline" : connected ? "connected" : "connecting"} className="live-connection-pill">
       <div className="flex items-center justify-center">
         {offline ? (
           <WifiOff className="h-4 w-4 text-rose-500 transition-all duration-300" />
@@ -31,7 +29,7 @@ export function LiveIndicator() {
       </span>
       <div className="relative flex h-2 w-2">
         {connected && (
-          <span className="status-pulse absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+          <span className="status-pulse absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" aria-hidden="true"></span>
         )}
         <span
           className={`relative inline-flex rounded-full h-2 w-2 transition-all duration-300 ${
@@ -40,5 +38,6 @@ export function LiveIndicator() {
         />
       </div>
     </div>
+    </FloatingPortal>
   );
 }

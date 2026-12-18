@@ -3,7 +3,8 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Bot, LoaderCircle, MessageCircle, Send, Sparkles, X } from 'lucide-react'
-import { useDraggableFab } from '@/components/floating/use-draggable-fab'
+import { getFloatingPanelLayout, useDraggableFab } from '@/components/floating/use-draggable-fab'
+import { FloatingPortal } from '@/components/floating/FloatingPortal'
 import { toast } from 'sonner'
 import { loadLearnAiHistory, saveLearnAiHistory } from '@/lib/learn-ai-history'
 
@@ -149,14 +150,19 @@ export function FloatingLearnAiWidget() {
 
   if (pathname?.startsWith('/dashboard/learn-ai') || isCbtRoute) return null
 
+  const fabHeight = fab.ref.current?.offsetHeight ?? 56
+  const panelLayout = getFloatingPanelLayout(fab.position, fabHeight)
+
   return (
+    <FloatingPortal>
     <div style={fab.style} className={`fixed left-0 top-0 z-[1000] font-sans select-none [will-change:transform] ${fab.className}`}>
       {isOpen && (
         <section
           id="learn-ai-panel"
           role="dialog"
           aria-label="Learn AI chat"
-          className="absolute bottom-[calc(100%+0.75rem)] right-0 flex h-[min(38rem,calc(100dvh-19rem))] w-[min(26rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl lg:h-[min(38rem,calc(100dvh-7rem))]"
+          style={{ height: panelLayout.maxHeight, maxHeight: panelLayout.maxHeight }}
+          className={`${panelLayout.placement === 'below' ? 'floating-panel-below' : 'floating-panel-above'} floating-learn-ai-panel absolute right-0 flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white text-slate-900 shadow-2xl`}
         >
           <header className="flex shrink-0 items-center justify-between border-b border-slate-200 bg-slate-950 px-4 py-3 text-white">
             <div className="flex items-center gap-2.5">
@@ -255,5 +261,6 @@ export function FloatingLearnAiWidget() {
         {isOpen ? <X className="size-6" aria-hidden="true" /> : <MessageCircle className="size-6" aria-hidden="true" />}
       </button>
     </div>
+    </FloatingPortal>
   )
 }
