@@ -26,6 +26,7 @@ import {
   validateRegistrationPassword,
 } from '@/lib/auth/portal-role-policy'
 import { formatFullName } from '@/lib/user/name'
+import { clearFailedLogins, getAccountLockout, lockoutMessage, recordFailedLogin } from '@/lib/auth/account-lockout'
 
 type AuthRole = 'STUDENT' | 'TEACHER' | 'PARENT' | 'ADMIN'
 
@@ -712,14 +713,21 @@ export async function loginStudent(data: any) {
     return { error: 'Invalid admission number or password. Contact the school administration if you need help accessing your account.' }
   }
 
+  const lockedUntil = await getAccountLockout(userRecord.email)
+  if (lockedUntil) return { error: lockoutMessage(lockedUntil) }
+
   const { error: authError } = await supabase.auth.signInWithPassword({
     email: userRecord.email,
     password: userPassword,
   })
 
   if (authError) {
+    const newLock = await recordFailedLogin(userRecord.email)
+    if (newLock) return { error: lockoutMessage(newLock) }
     return { error: 'Invalid admission number or password.' }
   }
+
+  await clearFailedLogins(userRecord.email)
 
   return { success: true }
 }
@@ -765,6 +773,9 @@ export async function loginRole(data: {
     return { error: 'Access denied: Only authorized Super Admin email can access this portal.' }
   }
 
+  const lockedUntil = await getAccountLockout(email)
+  if (lockedUntil) return { error: lockoutMessage(lockedUntil) }
+
   let signInResult
   try {
     signInResult = await withCircuitBreaker('supabase-auth', () =>
@@ -774,8 +785,14 @@ export async function loginRole(data: {
     return { error: error?.message || 'Supabase authentication is temporarily unavailable.' }
   }
 
-  if (signInResult.error) return { error: 'Invalid credentials or account not found.' }
+  if (signInResult.error) {
+    const newLock = await recordFailedLogin(email)
+    if (newLock) return { error: lockoutMessage(newLock) }
+    return { error: 'Invalid credentials or account not found.' }
+  }
   if (!signInResult.data.user) return { error: 'Sign-in failed. Please try again.' }
+
+  await clearFailedLogins(email)
 
   const userId = signInResult.data.user.id
 

@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent } from '@/components/ui/card'
@@ -23,6 +23,25 @@ export default function SignInPage() {
   const [rememberMe, setRememberMe] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [lockedUntil, setLockedUntil] = useState<number | null>(null)
+  const [lockedIdentifier, setLockedIdentifier] = useState('')
+  const [clockNow, setClockNow] = useState(() => Date.now())
+  const remainingSeconds = lockedUntil ? Math.max(0, Math.ceil((lockedUntil - clockNow) / 1000)) : 0
+  const isAccountLocked = remainingSeconds > 0 && lockedIdentifier === email.trim().toLowerCase()
+
+  useEffect(() => {
+    if (!lockedUntil) return
+    const interval = window.setInterval(() => {
+      const currentTime = Date.now()
+      setClockNow(currentTime)
+      if (currentTime >= lockedUntil) {
+        setLockedUntil(null)
+        setLockedIdentifier('')
+        setError('')
+      }
+    }, 1000)
+    return () => window.clearInterval(interval)
+  }, [lockedUntil])
 
   // Multi-identity resolution modal state
   const [loginContext, setLoginContext] = useState<LoginContext | null>(null)
@@ -31,6 +50,8 @@ export default function SignInPage() {
   const handleModeSwitch = (mode: 'standard' | 'superadmin') => {
     setLoginMode(mode)
     setError('')
+    setLockedUntil(null)
+    setLockedIdentifier('')
     setEmail('')
     setPassword('')
   }
@@ -47,6 +68,8 @@ export default function SignInPage() {
 
     setLoading(true)
     setError('')
+    setLockedUntil(null)
+    setLockedIdentifier('')
 
     try {
       const res = await signInAction(targetEmail, targetPassword, loginMode)
@@ -63,6 +86,9 @@ export default function SignInPage() {
 
       if (!res.success || !res.context) {
         setError(res.error || 'Authentication failed. Please verify your credentials.')
+        const lockExpiry = 'lockedUntil' in res && res.lockedUntil ? new Date(res.lockedUntil).getTime() : null
+        setLockedUntil(lockExpiry)
+        setLockedIdentifier(lockExpiry ? targetEmail.toLowerCase() : '')
         setLoading(false)
         return
       }
@@ -203,7 +229,22 @@ export default function SignInPage() {
         {/* Card Form */}
         <Card className="overflow-hidden rounded-3xl border border-slate-200 bg-white/95 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 dark:shadow-black/30">
           <CardContent className="space-y-6 p-5 sm:p-8">
-            {error && (
+            {isAccountLocked && (
+              <div role="alert" aria-live="assertive" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100">
+                <div className="flex items-start gap-3">
+                  <Shield className="mt-0.5 size-5 shrink-0 text-amber-700 dark:text-amber-300" />
+                  <div>
+                    <p className="font-semibold">Account temporarily locked</p>
+                    <p className="mt-1 text-sm leading-6">Too many incorrect password attempts. Sign-in will be available in:</p>
+                    <p className="mt-2 font-mono text-2xl font-bold tabular-nums" aria-live="off">
+                      {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:{String(remainingSeconds % 60).padStart(2, '0')}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {error && !isAccountLocked && !lockedUntil && (
               <div role="alert" aria-live="polite" className="flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm leading-6 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200">
                 <Shield className="w-5 h-5 shrink-0 text-rose-600 dark:text-rose-300" />
                 <span>{error}</span>
@@ -299,14 +340,16 @@ export default function SignInPage() {
 
               <Button
                 type="submit"
-                disabled={loading}
+                disabled={loading || isAccountLocked}
                 className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold tracking-wide text-white shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
                   loginMode === 'superadmin'
                     ? 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
                     : 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
                 }`}
               >
-                {loading ? (
+                {isAccountLocked ? (
+                  <span>TRY AGAIN IN {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:{String(remainingSeconds % 60).padStart(2, '0')}</span>
+                ) : loading ? (
                   <>
                     <Loader2 className="w-5 h-5 animate-spin" />
                     <span>AUTHENTICATING...</span>

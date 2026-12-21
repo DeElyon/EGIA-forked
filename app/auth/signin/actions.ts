@@ -12,6 +12,7 @@ import { sendPushNotification } from '@/lib/services/notifications'
 import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 import { rateLimit } from '@/lib/rate-limit'
 import { getTrustedClientIp } from '@/lib/auth/trusted-client-ip'
+import { clearFailedLogins, getAccountLockout, lockoutMessage, recordFailedLogin } from '@/lib/auth/account-lockout'
 
 function authAdminClient() {
   const secretKey = getSupabaseSecretKey()
@@ -112,6 +113,11 @@ export async function signInAction(emailInput: string, passwordInput: string, lo
 
   const isSuperAdmin = await isSuperAdminEmail(resolvedEmail)
 
+  const lockedUntil = await getAccountLockout(resolvedEmail)
+  if (lockedUntil) {
+    return { success: false, error: lockoutMessage(lockedUntil), lockedUntil: lockedUntil.toISOString() }
+  }
+
   if (loginMode === 'standard' && isSuperAdmin) {
     return {
       success: false,
@@ -134,8 +140,14 @@ export async function signInAction(emailInput: string, passwordInput: string, lo
   })
 
   if (error || !data?.user) {
+    const newLock = await recordFailedLogin(resolvedEmail)
+    if (newLock) {
+      return { success: false, error: lockoutMessage(newLock), lockedUntil: newLock.toISOString() }
+    }
     return { success: false, error: 'Invalid credentials or account not found.' }
   }
+
+  await clearFailedLogins(resolvedEmail)
 
   const pendingSchoolApplication = await db.query.schoolRegistrationApplication.findFirst({
     where: eq(schoolAppTable.applicantEmail, resolvedEmail),
