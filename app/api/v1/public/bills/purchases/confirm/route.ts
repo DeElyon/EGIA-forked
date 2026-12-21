@@ -26,7 +26,11 @@ export async function POST(request: Request) {
   try {
     const result = await completePaystackBillPurchase(parsed.data.reference, undefined, true)
     if (result.status === 'NOT_FOUND') return NextResponse.json({ error: 'Bill payment was not found.' }, { status: 404 })
-    return NextResponse.json(result, { headers: { 'Cache-Control': 'no-store' } })
+    // Provider fulfillment can include identity data, PINs, or other sensitive fields.
+    // The public receipt only needs the purchase status and opaque purchase ID.
+    return NextResponse.json({ status: result.status, purchaseId: result.purchaseId }, {
+      headers: { 'Cache-Control': 'no-store' },
+    })
   } catch (error) {
     console.error('Public Paystack bill confirmation failed.', error)
     return NextResponse.json({ error: 'Payment status could not be confirmed yet.' }, { status: 502 })

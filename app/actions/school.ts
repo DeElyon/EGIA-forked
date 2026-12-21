@@ -7,6 +7,7 @@ import { randomUUID } from 'crypto'
 import { randomInt } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { sanitizeServerError } from '@/lib/errors'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 import { auth } from '@/lib/auth'
 import { sendSchoolRegistrationOtpOnce } from '@/lib/school-registration-otp'
 import { verifyOtp } from '@/lib/otp'
@@ -230,7 +231,7 @@ export async function registerSchoolAction(input: SchoolRegistrationInput) {
       paymentInitializationFailed: !initRes?.checkoutUrl,
     }
   } catch (error: any) {
-    const errorMsg = error instanceof Error && error.message ? error.message : 'School registration application could not be initialized.'
+    const errorMsg = safeErrorMessage(error, 'School registration could not be started. Please try again.')
     console.error('School registration initialization error:', error)
     return {
       success: false,
@@ -645,7 +646,7 @@ export async function getSchoolByCodeAction(code: string) {
     }
     return { success: true, school: result[0] }
   } catch (error: any) {
-    const errorMsg = error instanceof Error && error.message ? error.message : 'Unable to verify school code.'
+    const errorMsg = safeErrorMessage(error, 'We could not check that school code. Please try again.')
     console.error('getSchoolByCodeAction error:', error)
     return { success: false, error: errorMsg }
   }
@@ -872,7 +873,7 @@ export async function confirmSchoolRenewalPaymentAction(paymentReference: string
     })
 
     if (!verification.success) {
-      return { success: false, error: verification.error || 'Renewal payment verification failed.' }
+      return { success: false, status: verification.status, error: verification.error || 'Renewal payment verification failed.' }
     }
 
     const completed = await completeSchoolRenewalTransaction(paymentReference)

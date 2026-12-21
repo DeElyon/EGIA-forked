@@ -9,6 +9,7 @@ import { getPaystackSecret, getWalletContext, hasSameOrigin } from '@/lib/wallet
 import { rateLimit } from '@/lib/rate-limit'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
 import { encryptWalletAccountNumber } from '@/lib/wallet/account-encryption'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const schema = z.object({
   bankCode: z.string().trim().min(1).max(20),
@@ -132,7 +133,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Sign in to manage your withdrawal account.' }, { status: 401 })
     }
     console.error('Wallet bank account setup failed.', error)
-    const message = error instanceof Error ? error.message : 'Bank details could not be saved.'
+    const message = safeErrorMessage(error, 'Bank details could not be saved. Please try again.')
     const status = message.includes('not configured') ? 503 : 400
     return NextResponse.json({ error: message }, { status })
   }

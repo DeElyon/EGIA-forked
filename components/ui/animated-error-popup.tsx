@@ -1,6 +1,6 @@
 'use client'
 
-import React from 'react'
+import React, { useEffect, useId, useRef } from 'react'
 import { AlertTriangle, RefreshCw, XCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -17,41 +17,70 @@ export function AnimatedErrorPopup({
   onRetry,
   onClose,
 }: AnimatedErrorPopupProps) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-rose-100 animate-in zoom-in-95 duration-200 space-y-4 relative overflow-hidden">
-        {/* Glow Header */}
-        <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-rose-500 via-amber-500 to-rose-600" />
+  const titleId = useId()
+  const messageId = useId()
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
 
-        <div className="flex items-start gap-4 pt-2">
-          <div className="relative p-3 bg-rose-100 rounded-2xl text-rose-600 shrink-0">
-            <span className="absolute -right-3 -top-4 text-3xl animate-bounce" aria-hidden="true">😿</span>
-            <AlertTriangle className="w-8 h-8" />
+  useEffect(() => {
+    const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
+      'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    )
+    const initialFocus = closeButtonRef.current || focusable?.[0] || dialogRef.current
+    initialFocus?.focus()
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && onClose) {
+        onClose()
+        return
+      }
+      if (event.key !== 'Tab' || !focusable?.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [onClose])
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm animate-in fade-in duration-150">
+      <div ref={dialogRef} tabIndex={-1} role="alertdialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={messageId} className="relative w-full max-w-md space-y-5 overflow-hidden rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-in zoom-in-95 duration-150">
+        <div className="flex items-start gap-4">
+          <div className="shrink-0 rounded-xl bg-rose-50 p-3 text-rose-700">
+            <AlertTriangle className="h-6 w-6" aria-hidden="true" />
           </div>
-          <div className="space-y-1 flex-1">
-            <h3 className="font-black text-slate-900 text-lg">{title}</h3>
-            <p className="text-slate-600 text-xs leading-relaxed font-semibold">{message}</p>
+          <div className="min-w-0 flex-1 space-y-2">
+            <h3 id={titleId} className="text-lg font-bold text-slate-950">{title}</h3>
+            <p id={messageId} className="text-sm leading-6 text-slate-600">{message}</p>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           {onClose && (
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="outline"
               onClick={onClose}
-              className="rounded-xl font-bold text-xs border-slate-200 text-slate-700 hover:bg-slate-50"
+              className="min-h-10 rounded-lg border-slate-200 font-semibold text-slate-700 hover:bg-slate-50"
             >
-              <XCircle className="w-4 h-4 mr-1.5" /> Close
+              <XCircle className="mr-1.5 h-4 w-4" aria-hidden="true" /> Close
             </Button>
           )}
           {onRetry && (
             <Button
+              ref={onClose ? undefined : closeButtonRef}
               type="button"
               onClick={onRetry}
-              className="rounded-xl font-black text-xs bg-rose-600 hover:bg-rose-700 text-white shadow-lg shadow-rose-200"
+              className="min-h-10 rounded-lg bg-rose-700 font-semibold text-white hover:bg-rose-800"
             >
-              <RefreshCw className="w-4 h-4 mr-1.5" /> Try Again
+              <RefreshCw className="mr-1.5 h-4 w-4" aria-hidden="true" /> Try again
             </Button>
           )}
         </div>

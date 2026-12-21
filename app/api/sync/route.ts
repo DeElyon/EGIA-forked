@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { buildDeltaSyncPayload } from "@/lib/resilience";
 import { recordPresenceHeartbeat, getOnlineUsersCount } from "@/lib/realtime-bus";
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export async function GET(req: NextRequest) {
   try {
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
     });
   } catch (error: any) {
     return NextResponse.json(
-      { error: error.message || "Delta sync failed." },
+      { error: safeErrorMessage(error, 'Your updates could not be synced. Refresh and try again.') },
       { status: 500 }
     );
   }

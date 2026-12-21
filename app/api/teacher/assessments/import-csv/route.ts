@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { assessmentQuestion, assessment, teacher, term, subject, teacherOnSubject, class_ } from '@/lib/db/schema'
 import { and, eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export async function POST(req: Request) {
   const session = await auth.getSession()
@@ -160,7 +161,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, count: questionsToInsert.length, assessmentId })
   } catch (error) {
     console.error('CSV import failed:', error)
-    return NextResponse.json({ error: error instanceof Error ? error.message : 'Import failed' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(error, 'The assessment file could not be imported. Please review it and try again.') }, { status: 500 })
   }
 }
 

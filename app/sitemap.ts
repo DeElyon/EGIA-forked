@@ -1,124 +1,41 @@
-import { MetadataRoute } from 'next'
+import type { MetadataRoute } from 'next'
 
-export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://el-goodnews-academy.com'
-  const currentDate = new Date()
+function getCanonicalOrigin() {
+  const configuredUrl = process.env.NEXT_PUBLIC_SITE_URL || process.env.NEXT_SITE_URL
+  if (!configuredUrl) return 'https://el-goodnews-academy.com'
 
-  const routes: Array<{
-    url: string
-    lastModified: Date
-    changeFrequency: 'always' | 'hourly' | 'daily' | 'weekly' | 'monthly' | 'yearly' | 'never'
+  try {
+    const url = new URL(configuredUrl)
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') {
+      throw new Error('Unsupported site URL protocol.')
+    }
+    return url.origin
+  } catch {
+    return 'https://el-goodnews-academy.com'
+  }
+}
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const origin = getCanonicalOrigin()
+  const publicPages: Array<{
+    path: string
+    changeFrequency: NonNullable<MetadataRoute.Sitemap[number]['changeFrequency']>
     priority: number
   }> = [
-    // Core Landing & Marketing Pages
-    {
-      url: baseUrl,
-      lastModified: currentDate,
-      changeFrequency: 'daily',
-      priority: 1.0,
-    },
-    {
-      url: `${baseUrl}/admissions`,
-      lastModified: currentDate,
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/school-registration`,
-      lastModified: currentDate,
-      changeFrequency: 'weekly',
-      priority: 0.9,
-    },
-    {
-      url: `${baseUrl}/pricing`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/utility`,
-      lastModified: currentDate,
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    },
-    // Legal & Compliance Documentation Pages
-    {
-      url: `${baseUrl}/terms`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/refund-policy`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/cookies`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/data-deletion`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-    {
-      url: `${baseUrl}/privacy`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.6,
-    },
-
-    // Auth & Onboarding Routes
-    {
-      url: `${baseUrl}/auth/signin`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/auth/signup`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/auth/signup/student-registration`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/auth/signup/parent`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-    {
-      url: `${baseUrl}/auth/signup/teacher`,
-      lastModified: currentDate,
-      changeFrequency: 'monthly',
-      priority: 0.7,
-    },
-
-    // AI & Search Engine Manifest Endpoints
-    {
-      url: `${baseUrl}/llms.txt`,
-      lastModified: currentDate,
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
-    {
-      url: `${baseUrl}/llms-full.txt`,
-      lastModified: currentDate,
-      changeFrequency: 'weekly',
-      priority: 0.8,
-    },
+    { path: '/', changeFrequency: 'weekly', priority: 1 },
+    { path: '/admissions', changeFrequency: 'monthly', priority: 0.9 },
+    { path: '/school-registration', changeFrequency: 'monthly', priority: 0.9 },
+    { path: '/pricing', changeFrequency: 'monthly', priority: 0.8 },
+    { path: '/utility', changeFrequency: 'monthly', priority: 0.7 },
+    { path: '/privacy', changeFrequency: 'yearly', priority: 0.5 },
+    { path: '/terms', changeFrequency: 'yearly', priority: 0.5 },
+    { path: '/refund-policy', changeFrequency: 'yearly', priority: 0.5 },
+    { path: '/cookies', changeFrequency: 'yearly', priority: 0.4 },
+    { path: '/data-deletion', changeFrequency: 'yearly', priority: 0.4 },
   ]
 
-  return routes
+  return publicPages.map(({ path, ...metadata }) => ({
+    url: new URL(path, `${origin}/`).toString(),
+    ...metadata,
+  }))
 }

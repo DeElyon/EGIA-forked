@@ -5,6 +5,7 @@ import { generateOtp, storeOtp } from "@/lib/otp";
 import { sendOtpEmail } from "@/lib/mailer";
 import { cache } from "@/lib/cache";
 import { getTrustedClientIp } from "@/lib/auth/trusted-client-ip";
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const Schema = z.object({ email: z.string().email().max(254) });
 
@@ -103,7 +104,7 @@ export async function POST(req: NextRequest) {
   } catch (err: any) {
     console.error("[otp/send]", err);
     return NextResponse.json(
-      { error: err?.message || "Could not send verification code. Please try again." },
+      { error: safeErrorMessage(err, "Could not send the verification code. Please try again.") },
       { status: 500 }
     );
   }

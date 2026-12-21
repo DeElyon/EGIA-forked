@@ -10,6 +10,7 @@ import { paystackApiUrl } from '@/lib/payments/paystack-url'
 import { assertVtuEncryptionKeyConfigured, encryptVtuPayload } from '@/lib/vtu/payload-crypto'
 import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { hasSameOrigin } from '@/lib/wallet/server'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const requestSchema = z.object({
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
@@ -137,19 +138,19 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     if (error instanceof Error && error.message.includes('not configured')) {
-      return NextResponse.json({ error: error.message }, { status: 503 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Utility payments are temporarily unavailable.') }, { status: 503 })
     }
     if (error instanceof Error && error.message.startsWith('Choose a valid')) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Choose a valid bill option and try again.') }, { status: 400 })
     }
     if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
-      return NextResponse.json({ error: error.message }, { status: 502 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'The provider price could not be confirmed. Please try again.') }, { status: 502 })
     }
     const databaseError = getDatabaseError(error)
     console.error('Public bill purchase could not be initialized.', databaseError)
     if (databaseError.code === '23502' && databaseError.column === 'created_by') {
       return NextResponse.json({
-        error: 'Guest bill payments are not enabled in the database. Apply migration 202612170006_repair_public_bill_purchase_schema.sql.',
+        error: 'Guest utility payments are temporarily unavailable. Please try again later.',
       }, { status: 503 })
     }
     return NextResponse.json({ error: 'The selected bill could not be processed.' }, { status: 502 })

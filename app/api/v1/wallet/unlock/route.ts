@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { walletSecurity } from '@/lib/db/schema'
 import { verifyWalletOtp } from '@/lib/wallet/otp'
 import { getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const schema = z.object({ otp: z.string().regex(/^\d{6}$/) })
 
@@ -26,7 +27,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true })
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') return NextResponse.json({ error: 'Sign in to unlock your wallet.' }, { status: 401 })
-    const message = error instanceof Error ? error.message : 'Wallet could not be unlocked.'
+    const message = safeErrorMessage(error, 'Your wallet could not be unlocked. Please try again.')
     return NextResponse.json({ error: message }, { status: message.startsWith('Verification') ? 400 : 500 })
   }
 }

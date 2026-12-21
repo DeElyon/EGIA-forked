@@ -87,11 +87,14 @@ export default async function LandingPage() {
           </nav>
 
           {/* Mobile Actions */}
-          <div className="flex md:hidden items-center gap-3">
+          <div className="flex md:hidden items-center gap-2">
             <ThemeToggle />
             <Link href="/auth/signin">
-              <Button size="sm" className="bg-amber-600 text-white font-black rounded-lg">LOGIN</Button>
+              <Button size="sm" variant="ghost" className="font-bold">Sign in</Button>
             </Link>
+            {!user && <Link href="/auth/signup">
+              <Button size="sm" className="rounded-lg bg-amber-600 font-bold text-white hover:bg-amber-700">Get started</Button>
+            </Link>}
           </div>
         </div>
       </header>
@@ -455,16 +458,16 @@ export default async function LandingPage() {
         </section>
 
         {/* Testimonials */}
-        <section id="testimonials" className="py-40 bg-white">
+        <section id="testimonials" className="bg-white py-20 sm:py-28">
           <div className="container mx-auto px-4">
-            <div className="flex flex-col md:flex-row justify-between items-end gap-10 mb-32">
+            <div className="flex flex-col md:flex-row justify-between items-end gap-8 mb-12 sm:mb-16">
                <div className="space-y-6">
                   <div className="inline-block px-8 py-2 rounded-full bg-amber-100 text-amber-700 text-xs font-black uppercase tracking-[0.3em]">Testimonials</div>
-                  <h2 className="text-6xl md:text-7xl font-black text-slate-900 tracking-tighter">Voices of Success</h2>
+                  <h2 className="text-4xl sm:text-5xl md:text-6xl font-black text-slate-900 tracking-tighter">Voices of Success</h2>
                </div>
-               <p className="text-slate-500 text-xl font-medium max-w-md">Our results speak for themselves. Hear from those who experienced EL LEARNERS firsthand.</p>
+               <p className="text-slate-500 text-base sm:text-lg font-medium max-w-md">Our results speak for themselves. Hear from those who experienced EL LEARNERS firsthand.</p>
             </div>
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-12">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
                {[
                  {
                    name: "Mrs. Adebayo",
@@ -482,17 +485,17 @@ export default async function LandingPage() {
                    quote: "Truly a world-class academy. The digital library and expert tutors make it a center of excellence."
                  }
                ].map((t, i) => (
-                 <Card key={i} className="border-none bg-slate-50/50 rounded-[3rem] p-14 relative group hover:bg-white hover:shadow-2xl transition-all duration-500 border border-transparent hover:border-slate-100">
-                    <MessageSquare className="text-amber-500/10 absolute top-12 right-12 w-24 h-24" />
-                    <CardContent className="p-0 space-y-10 relative z-10">
-                       <p className="text-2xl text-slate-700 font-black italic leading-snug">"{t.quote}"</p>
-                       <div className="flex items-center gap-6">
-                          <div className="w-16 h-16 rounded-2xl bg-amber-600 flex items-center justify-center text-white font-black text-2xl shadow-xl shadow-amber-200">
+                 <Card key={i} className="relative rounded-2xl border border-slate-200 bg-slate-50 p-6 sm:p-8 transition-all duration-300 hover:bg-white hover:shadow-xl">
+                    <MessageSquare className="absolute right-6 top-6 h-12 w-12 text-amber-500/10" aria-hidden="true" />
+                    <CardContent className="relative z-10 space-y-7 p-0">
+                       <p className="text-lg font-semibold italic leading-relaxed text-slate-700">"{t.quote}"</p>
+                       <div className="flex items-center gap-4">
+                          <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-600 text-xl font-black text-white shadow-lg shadow-amber-200">
                             {t.name[0]}
                           </div>
                           <div>
-                             <p className="font-black text-xl text-slate-900">{t.name}</p>
-                             <p className="text-sm font-bold text-slate-400 uppercase tracking-widest mt-1">{t.role}</p>
+                             <p className="font-bold text-slate-900">{t.name}</p>
+                             <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{t.role}</p>
                           </div>
                        </div>
                     </CardContent>
@@ -503,12 +506,12 @@ export default async function LandingPage() {
         </section>
 
         {/* FAQ Section */}
-        <section id="faq" className="py-40 bg-slate-950 text-white">
+        <section id="faq" className="bg-slate-950 py-20 text-white sm:py-28">
           <div className="container mx-auto px-4">
             <div className="max-w-4xl mx-auto">
-               <div className="text-center mb-24 space-y-6">
-                  <h2 className="text-6xl md:text-7xl font-black tracking-tighter">Everything You <span className="text-amber-500">Need to Know</span></h2>
-                  <p className="text-slate-500 font-black uppercase tracking-[0.4em] text-xs">Support & Admissions FAQ</p>
+               <div className="mb-12 space-y-4 text-center sm:mb-16">
+                  <h2 className="text-4xl font-black tracking-tight sm:text-5xl md:text-6xl">Everything You <span className="text-amber-500">Need to Know</span></h2>
+                  <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Support & Admissions FAQ</p>
                </div>
                <Accordion type="single" collapsible className="space-y-6">
                   {[
@@ -529,11 +532,11 @@ export default async function LandingPage() {
                       a: "Yes. The Parent Portal includes an integrated messaging hub for direct, real-time communication with your child's subject and class teachers."
                     }
                   ].map((faq, i) => (
-                    <AccordionItem key={i} value={`item-${i}`} className="border-none bg-white/5 rounded-[2rem] px-10 border border-white/5 overflow-hidden">
-                      <AccordionTrigger className="text-2xl font-black text-white hover:no-underline hover:text-amber-500 transition-colors py-10">
+                    <AccordionItem key={i} value={`item-${i}`} className="overflow-hidden rounded-xl border border-white/10 bg-white/5 px-4 sm:px-6">
+                      <AccordionTrigger className="py-5 text-left text-base font-semibold text-white hover:no-underline hover:text-amber-300 sm:text-lg">
                         {faq.q}
                       </AccordionTrigger>
-                      <AccordionContent className="text-slate-400 text-xl font-medium pb-10 leading-relaxed border-t border-white/5 pt-6">
+                      <AccordionContent className="border-t border-white/10 pb-5 pt-4 text-sm leading-6 text-slate-300 sm:text-base">
                         {faq.a}
                       </AccordionContent>
                     </AccordionItem>
@@ -547,32 +550,33 @@ export default async function LandingPage() {
         <RealtimeStats />
 
         {/* Contact Section */}
-        <section id="contact" className="py-40 bg-white">
+        <section id="contact" className="bg-white py-20 sm:py-28">
           <div className="container mx-auto px-4">
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-32">
-               <div className="space-y-16">
-                  <div className="space-y-8">
-                    <div className="inline-block px-8 py-2 rounded-full bg-emerald-100 text-emerald-700 text-xs font-black uppercase tracking-[0.3em]">Contact & Support</div>
-                    <h2 className="text-6xl md:text-7xl font-black text-slate-900 leading-[0.95] tracking-tighter">Get in Touch with Support</h2>
-                    <p className="text-slate-500 text-2xl font-medium">Our help and support team is available 24/7 to assist you.</p>
+            <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-2 lg:gap-16">
+               <div className="space-y-10">
+                  <div className="space-y-5">
+                    <div className="inline-block rounded-full bg-emerald-100 px-4 py-2 text-xs font-bold uppercase tracking-wider text-emerald-800">Contact & Support</div>
+                    <h2 className="text-4xl font-black leading-tight tracking-tight text-slate-900 sm:text-5xl">Get in touch with support</h2>
+                    <p className="text-base leading-7 text-slate-600 sm:text-lg">Send a message and our support team will follow up.</p>
                   </div>
-                  <div className="space-y-12">
-                     <div className="flex gap-8 items-start group">
-                        <div className="w-20 h-20 rounded-3xl bg-emerald-100 flex items-center justify-center text-emerald-600 shrink-0 group-hover:bg-emerald-600 group-hover:text-white transition-all duration-500 shadow-xl shadow-emerald-100">
-                           <Phone size={32} />
+                  <div className="space-y-5">
+                     <div className="flex items-start gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                           <Phone size={22} aria-hidden="true" />
                         </div>
                         <div>
-                           <p className="font-black text-2xl text-slate-900 mb-2">WhatsApp Connect for Help and Support</p>
+                           <p className="mb-2 font-bold text-slate-900">WhatsApp support</p>
                            <a
                              href="https://wa.me/2348061908715"
                              target="_blank"
                              rel="noopener noreferrer"
-                             className="text-emerald-600 hover:underline text-xl sm:text-2xl font-black"
+                             className="text-sm font-semibold text-emerald-800 hover:underline sm:text-base"
                            >
-                             (234)-80-EL LEARN OR EMAIL - elcoderssoftwares12@gmail.com
+                             Chat with us on WhatsApp
                            </a>
                         </div>
                      </div>
+                     <div className="pl-16 text-sm text-slate-600">Email <a className="font-semibold text-emerald-800 hover:underline" href="mailto:elcoderssoftwares12@gmail.com">elcoderssoftwares12@gmail.com</a></div>
                   </div>
                </div>
                <ContactForm />
@@ -581,12 +585,12 @@ export default async function LandingPage() {
         </section>
 
         {/* Final CTA */}
-        <section className="py-48 bg-amber-600 overflow-hidden relative">
+        <section className="relative overflow-hidden bg-amber-600 py-20 sm:py-28">
           <div className="container mx-auto px-4 relative z-10 text-center max-w-4xl">
-            <h2 className="text-7xl md:text-9xl font-black text-white mb-16 tracking-tighter leading-[0.85]">Join The Future of <span className="text-slate-900">Education</span></h2>
-            <Link href="/auth/signup">
-              <Button size="lg" className="bg-white text-amber-600 hover:bg-amber-50 h-28 px-20 rounded-[3rem] font-black text-3xl shadow-[0_50px_100px_-20px_rgba(0,0,0,0.4)] transition-all hover:scale-105 active:scale-95 uppercase tracking-tighter">
-                Register Your Child Now
+            <h2 className="mb-8 text-4xl font-black leading-tight tracking-tight text-white sm:text-6xl md:text-7xl">Join the future of <span className="text-slate-900">education</span></h2>
+            <Link href="/school-registration">
+              <Button size="lg" className="h-12 rounded-xl bg-white px-6 text-sm font-bold text-amber-800 shadow-xl hover:bg-amber-50 sm:h-14 sm:px-8 sm:text-base">
+                Register your school
               </Button>
             </Link>
           </div>

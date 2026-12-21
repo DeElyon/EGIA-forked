@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
 import { cookies } from 'next/headers'
 import { randomUUID } from 'crypto'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const MAX_PDF_SIZE = 10 * 1024 * 1024 // 10MB
 
@@ -67,6 +68,6 @@ export async function POST(req: NextRequest) {
     })
   } catch (error: any) {
     console.error('Error in PDF upload endpoint:', error)
-    return NextResponse.json({ error: error.message || 'Failed to upload PDF file.' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(error, 'The PDF could not be uploaded. Please try again.') }, { status: 500 })
   }
 }

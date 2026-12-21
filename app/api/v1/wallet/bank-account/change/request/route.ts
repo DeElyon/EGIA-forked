@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { walletBankAccount } from '@/lib/db/schema'
 import { getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { sendWalletOtp } from '@/lib/wallet/otp'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export async function POST(request: Request) {
   if (!hasSameOrigin(request)) return NextResponse.json({ error: 'Cross-origin wallet requests are not allowed.' }, { status: 403 })
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ success: true, message: 'A bank change verification code was sent to your email.' })
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') return NextResponse.json({ error: 'Sign in before changing your bank account.' }, { status: 401 })
-    const message = error instanceof Error ? error.message : 'Could not send a verification code.'
+    const message = safeErrorMessage(error, 'Could not send the verification code. Please try again.')
     return NextResponse.json({ error: message }, { status: message.startsWith('Too many') ? 429 : 500 })
   }
 }

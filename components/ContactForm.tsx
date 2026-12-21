@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { createSupportTicket } from '@/app/actions/support'
 import { toast } from 'sonner'
 import { Loader2, CheckCircle2, Send } from 'lucide-react'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export function ContactForm() {
   const [firstName, setFirstName] = useState('')
@@ -44,8 +45,8 @@ export function ContactForm() {
       } else {
         toast.error('Could not send your message. Please try again.')
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to submit contact message.')
+    } catch (err: unknown) {
+      toast.error(safeErrorMessage(err, 'Your message could not be sent. Please try again.'))
     } finally {
       setLoading(false)
     }
@@ -79,7 +80,7 @@ export function ContactForm() {
 
   return (
     <Card className="bg-slate-50 border-none rounded-3xl sm:rounded-[3rem] p-8 sm:p-12 shadow-xl">
-      <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8">
+      <form onSubmit={handleSubmit} className="space-y-6 sm:space-y-8" aria-busy={loading}>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <div className="space-y-2">
             <label htmlFor="firstName" className="text-xs font-black text-slate-500 uppercase tracking-wider ml-1">
@@ -88,6 +89,7 @@ export function ContactForm() {
             <Input
               id="firstName"
               required
+              autoComplete="given-name"
               placeholder="Enter first name"
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
@@ -100,6 +102,7 @@ export function ContactForm() {
             </label>
             <Input
               id="lastName"
+              autoComplete="family-name"
               placeholder="Enter last name"
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
@@ -115,6 +118,8 @@ export function ContactForm() {
             id="contactEmail"
             type="email"
             required
+            autoComplete="email"
+            maxLength={254}
             placeholder="email@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -128,6 +133,7 @@ export function ContactForm() {
           <Textarea
             id="contactMessage"
             required
+            maxLength={5000}
             placeholder="How can we help you?"
             rows={4}
             value={message}

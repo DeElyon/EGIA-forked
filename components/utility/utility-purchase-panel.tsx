@@ -57,6 +57,7 @@ export function UtilityPurchasePanel() {
   const [catalogRetry, setCatalogRetry] = useState(0)
   const [purchasing, setPurchasing] = useState(false)
   const [verifying, setVerifying] = useState(false)
+  const [checkingStatus, setCheckingStatus] = useState(false)
   const [verified, setVerified] = useState<unknown>(null)
   const [result, setResult] = useState<unknown>(null)
 
@@ -113,7 +114,6 @@ export function UtilityPurchasePanel() {
       if (active) {
         const message = error instanceof Error ? error.message : 'Options could not be loaded.'
         setCatalogError(message)
-        toast.error(message)
       }
     }).finally(() => {
       if (active) setLoadingCatalog(false)
@@ -138,7 +138,6 @@ export function UtilityPurchasePanel() {
       if (active) {
         const message = error instanceof Error ? error.message : 'Cable plans could not be loaded.'
         setCatalogError(message)
-        toast.error(message)
       }
     })
     return () => { active = false }
@@ -160,7 +159,8 @@ export function UtilityPurchasePanel() {
       setResult({ ...body, paymentReference: reference })
       if (body.status === 'SUCCESS') toast.success('Payment confirmed and utility purchased.')
       else if (body.status === 'PROCESSING') toast.info('The provider is processing the transaction. Keep the reference.')
-      else toast.error(`Utility status: ${body.status}`)
+      else if (body.status === 'FAILED') toast.error('The payment was not completed. You can start a new purchase.')
+      else toast.info(`Payment status: ${formatStatus(body.status)}`)
       window.history.replaceState({}, '', window.location.pathname)
     }).catch((error: unknown) => {
       if (active) toast.error(error instanceof Error ? error.message : 'Payment status could not be confirmed.')
@@ -223,6 +223,27 @@ export function UtilityPurchasePanel() {
     }
   }
 
+  async function refreshPurchaseStatus(reference: string) {
+    setCheckingStatus(true)
+    try {
+      const response = await fetch('/api/v1/public/bills/purchases/confirm', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reference }),
+      })
+      const body = await readJson(response)
+      if (!response.ok) throw new Error(responseError(body, 'Payment status could not be confirmed.'))
+      setResult({ ...body, paymentReference: reference })
+      if (body.status === 'SUCCESS') toast.success('Payment confirmed and utility purchased.')
+      else if (body.status === 'FAILED') toast.error('The payment was not completed. Check your payment account before trying again.')
+      else toast.info(`Payment status: ${formatStatus(body.status)}`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Payment status could not be confirmed.')
+    } finally {
+      setCheckingStatus(false)
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
@@ -282,7 +303,7 @@ export function UtilityPurchasePanel() {
         window.location.assign(body.authorizationUrl)
         return
       }
-      setResult(body)
+      setResult({ ...body, paymentReference: body.reference })
       toast.info('The utility purchase is still being confirmed.')
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'The utility purchase could not be started.')
@@ -305,7 +326,7 @@ export function UtilityPurchasePanel() {
             <button
               key={option}
               type="button"
-              onClick={() => setService(option)}
+              onClick={() => { setService(option); setResult(null); setVerified(null) }}
               aria-pressed={service === option}
               className={`min-h-11 rounded-xl border px-3 py-2 text-sm font-bold ${service === option ? 'border-violet-700 bg-violet-700 text-white' : 'border-slate-200 bg-white text-slate-700 hover:border-violet-300'}`}
             >
@@ -341,21 +362,23 @@ export function UtilityPurchasePanel() {
           </>}
 
           {service === 'ELECTRICITY' && <>
-            <Field label="Provider"><Select value={providerId} onChange={setProviderId} options={items} placeholder="Choose provider" /></Field>
+            <Field label="Provider"><Select value={providerId} onChange={(value) => { setProviderId(value); setVerified(null) }} options={items} placeholder="Choose provider" /></Field>
             <Field label="Meter number"><input className={inputClass} value={meterNumber} onChange={(event) => { setMeterNumber(event.target.value); setVerified(null) }} required /></Field>
-            <Field label="Meter type"><select className={inputClass} value={meterType} onChange={(event) => setMeterType(event.target.value as typeof meterType)}><option>PREPAID</option><option>POSTPAID</option></select></Field>
+            <Field label="Meter type"><select className={inputClass} value={meterType} onChange={(event) => { setMeterType(event.target.value as typeof meterType); setVerified(null) }}><option>PREPAID</option><option>POSTPAID</option></select></Field>
             <Field label="Phone number"><input className={inputClass} inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required /></Field>
             <Field label="Amount"><input className={inputClass} type="number" min="1000" value={amount} onChange={(event) => setAmount(event.target.value)} required /></Field>
             <Button type="button" variant="outline" onClick={() => void verifyUtility()} disabled={verifying || !providerId || !meterNumber}><ShieldCheck className="mr-2 h-4 w-4" /> Verify meter</Button>
+            {verified !== null && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">Meter verified. Review the meter details before paying.</p>}
           </>}
 
           {service === 'CABLE' && <>
-            <Field label="Cable provider"><Select value={providerId} onChange={(value) => { setProviderId(value); setPlanId('') }} options={items} placeholder="Choose provider" /></Field>
+            <Field label="Cable provider"><Select value={providerId} onChange={(value) => { setProviderId(value); setPlanId(''); setVerified(null) }} options={items} placeholder="Choose provider" /></Field>
             {providerId && <Field label="Cable plan"><Select value={planId} onChange={setPlanId} options={packages} placeholder="Choose plan" showPrice /></Field>}
             <Field label="IUC / smart-card number"><input className={inputClass} value={iucNumber} onChange={(event) => { setIucNumber(event.target.value); setVerified(null) }} required /></Field>
             <Field label="Phone number"><input className={inputClass} inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} required /></Field>
             <Field label="Subscription type"><select className={inputClass} value={subtype} onChange={(event) => setSubtype(event.target.value as typeof subtype)}><option value="renew">Renew</option><option value="change">Change</option></select></Field>
             <Button type="button" variant="outline" onClick={() => void verifyUtility()} disabled={verifying || !providerId || !iucNumber}><ShieldCheck className="mr-2 h-4 w-4" /> Verify IUC</Button>
+            {verified !== null && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">IUC verified. Review the subscriber details before paying.</p>}
           </>}
 
           {service === 'EXAM_PIN' && <>
@@ -434,8 +457,8 @@ export function UtilityPurchasePanel() {
             {purchasing ? 'Starting secure payment' : `Pay for ${serviceNames[service]}`}
           </Button>
         </form>
-        {result !== null && <section className="rounded-2xl border border-slate-200 bg-slate-50 p-4"><div className="flex items-center gap-2 text-sm font-semibold text-slate-700"><CheckCircle2 className="h-4 w-4 text-emerald-700" /> Purchase response</div><pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(result, null, 2)}</pre></section>}
-        <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-950"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" /> Keep the transaction reference. If the provider says processing, check status instead of submitting a duplicate.</div>
+        {result !== null && <PurchaseReceipt result={result} checking={checkingStatus} onCheckStatus={refreshPurchaseStatus} />}
+        <div className="flex items-start gap-2 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-5 text-slate-700"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" /> Keep your payment reference. If a payment is processing, check its status before starting another purchase.</div>
       </CardContent>
     </Card>
   )
@@ -462,6 +485,44 @@ function responseError(body: Record<string, unknown>, fallback: string) {
   if (typeof body.error === 'string') return body.error
   if (typeof body.message === 'string') return body.message
   return fallback
+}
+
+function formatStatus(status: unknown) {
+  if (typeof status !== 'string') return 'unknown'
+  return status.toLowerCase().replaceAll('_', ' ')
+}
+
+function PurchaseReceipt({ result, checking, onCheckStatus }: { result: unknown; checking: boolean; onCheckStatus: (reference: string) => void }) {
+  if (typeof result !== 'object' || result === null || Array.isArray(result)) return null
+  const receipt = result as Record<string, unknown>
+  const status = formatStatus(receipt.status)
+  const reference = typeof receipt.paymentReference === 'string' ? receipt.paymentReference : null
+  const successful = receipt.status === 'SUCCESS'
+  const failed = receipt.status === 'FAILED'
+  const StatusIcon = failed ? AlertTriangle : successful ? CheckCircle2 : Loader2
+  const statusMessage = successful
+    ? 'Your payment was confirmed and the utility provider completed the purchase.'
+    : failed
+      ? 'The purchase did not complete. Check your payment account before trying again.'
+      : receipt.status === 'UNKNOWN' || receipt.status === 'PAYMENT_MISMATCH'
+        ? 'We could not confirm this payment. Contact support with the reference before trying again.'
+        : `Your transaction is ${status}. Check its status again before starting another purchase.`
+  return (
+    <section aria-live="polite" className={`rounded-2xl border p-5 ${successful ? 'border-emerald-200 bg-emerald-50' : failed ? 'border-rose-200 bg-rose-50' : 'border-amber-200 bg-amber-50'}`}>
+      <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
+        <StatusIcon className={`h-5 w-5 ${successful ? 'text-emerald-700' : failed ? 'text-rose-700' : 'animate-spin text-amber-700'}`} aria-hidden="true" />
+        {successful ? 'Purchase complete' : failed ? 'Purchase not completed' : 'Payment status'}
+      </div>
+      <p className="mt-2 text-sm leading-6 text-slate-700">{statusMessage}</p>
+      {reference && <p className="mt-3 break-all rounded-lg bg-white/80 px-3 py-2 text-xs font-semibold text-slate-700">Reference: {reference}</p>}
+      {reference && !successful && !failed && receipt.status !== 'UNKNOWN' && receipt.status !== 'PAYMENT_MISMATCH' && (
+        <Button type="button" variant="outline" onClick={() => onCheckStatus(reference)} disabled={checking} className="mt-4 min-h-10 border-slate-300 bg-white">
+          {checking && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {checking ? 'Checking status' : 'Check payment status'}
+        </Button>
+      )}
+    </section>
+  )
 }
 
 function itemId(item?: CatalogItem) {

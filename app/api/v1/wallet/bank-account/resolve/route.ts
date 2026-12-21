@@ -6,6 +6,7 @@ import { nigerianBanks } from '@/lib/db/schema'
 import { getPaystackSecret, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { rateLimit } from '@/lib/rate-limit'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const schema = z.object({ bankCode: z.string().trim().min(1).max(20), accountNumber: z.string().trim().regex(/^\d{10}$/) })
 
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ resolvedName: result.data.account_name.trim(), accountNumber: parsed.data.accountNumber, bankCode: bank.code, bankName: bank.name })
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') return NextResponse.json({ error: 'Sign in before verifying a bank account.' }, { status: 401 })
-    const message = error instanceof Error ? error.message : 'Bank account could not be verified.'
+    const message = safeErrorMessage(error, 'The bank account could not be verified. Please try again.')
     return NextResponse.json({ error: message }, { status: message.includes('not configured') ? 503 : 502 })
   }
 }

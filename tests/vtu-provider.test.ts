@@ -68,7 +68,7 @@ test('resolved data plans use a validated numeric provider plan ID', async () =>
     )) as typeof fetch
     try {
       const resolved = await resolveBill(
-        { service: 'DATA', planId: '12', phone: '08012345678' },
+        { service: 'DATA', planId: '12', phone: '08012345678', portedNumber: false },
         '7c9e6679-7425-40de-944b-e07fc1f90ae7',
       )
       assert.equal(resolved.amount, 500)
@@ -90,7 +90,7 @@ test('resolved data plans reject non-numeric provider plan IDs and unsafe prices
         { status: 200 },
       )) as typeof fetch
       await assert.rejects(
-        resolveBill({ service: 'DATA', planId: 'abc', phone: '08012345678' }, '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
+        resolveBill({ service: 'DATA', planId: 'abc', phone: '08012345678', portedNumber: false }, '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
         /invalid ID/,
       )
 
@@ -99,7 +99,7 @@ test('resolved data plans reject non-numeric provider plan IDs and unsafe prices
         { status: 200 },
       )) as typeof fetch
       await assert.rejects(
-        resolveBill({ service: 'DATA', planId: '99', phone: '08012345678' }, '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
+        resolveBill({ service: 'DATA', planId: '99', phone: '08012345678', portedNumber: false }, '7c9e6679-7425-40de-944b-e07fc1f90ae7'),
         /amount returned by the provider is invalid/,
       )
     } finally {

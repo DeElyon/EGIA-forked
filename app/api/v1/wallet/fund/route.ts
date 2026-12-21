@@ -7,6 +7,7 @@ import { walletTransaction } from '@/lib/db/schema'
 import { getOrCreateWallet, getPaystackSecret, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { estimatePaystackFeeNaira } from '@/lib/wallet/paystack-fees'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const schema = z.object({ amount: z.number().int().min(100).max(10_000_000) })
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -103,7 +104,7 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     if (error instanceof Error && error.message === 'Unauthorized') return NextResponse.json({ error: 'Sign in to fund your wallet.' }, { status: 401 })
-    if (error instanceof Error && error.message.includes('not configured')) return NextResponse.json({ error: error.message }, { status: 503 })
+    if (error instanceof Error && error.message.includes('not configured')) return NextResponse.json({ error: safeErrorMessage(error, 'Wallet funding is temporarily unavailable.') }, { status: 503 })
     console.error('Wallet funding initialization failed.', error)
     return NextResponse.json({ error: 'Wallet funding could not be initialized.' }, { status: 500 })
   }

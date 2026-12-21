@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
 
 export default function GlobalError({
@@ -9,23 +10,25 @@ export default function GlobalError({
   error: Error & { digest?: string }
   reset: () => void
 }) {
+  useEffect(() => {
+    console.error('Unhandled root application error:', { message: error.message, digest: error.digest })
+  }, [error])
+
   return (
     <html lang="en">
-      <body className="bg-slate-950 text-white min-h-screen flex items-center justify-center p-6 text-center font-sans">
-        <div className="max-w-md space-y-6 bg-slate-900 p-8 rounded-3xl border border-slate-800 shadow-2xl">
-          <div className="p-4 bg-rose-500/20 border border-rose-500/30 rounded-3xl text-rose-400 inline-block animate-pulse">
-            <AlertTriangle className="w-12 h-12 mx-auto" />
+      <body className="flex min-h-screen items-center justify-center bg-slate-950 p-6 text-center font-sans text-white">
+        <div className="max-w-md space-y-5 rounded-2xl border border-slate-800 bg-slate-900 p-7 shadow-2xl">
+          <div className="inline-block rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-rose-300">
+            <AlertTriangle className="mx-auto h-10 w-10" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl font-black">System Recovery Mode</h1>
-          <p className="text-slate-400 text-xs font-semibold leading-relaxed">
-            {error.message || 'A critical application error prevented this page from loading.'}
-          </p>
-          {error.digest && <p className="text-xs font-mono text-slate-500">Reference: {error.digest}</p>}
+          <h1 className="text-2xl font-bold">EL Learners is temporarily unavailable</h1>
+          <p className="text-sm leading-6 text-slate-300">Try loading the app again. If the problem continues, contact support and include this reference.</p>
+          {error.digest && <p className="text-xs text-slate-400">Reference: {error.digest}</p>}
           <button
             onClick={() => reset()}
-            className="w-full bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl h-12 text-xs uppercase tracking-wider flex items-center justify-center gap-2"
+            className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-emerald-700 text-sm font-semibold text-white hover:bg-emerald-800"
           >
-            <RefreshCw className="w-4 h-4" /> Re-initialize App
+            <RefreshCw className="h-4 w-4" aria-hidden="true" /> Try again
           </button>
         </div>
       </body>

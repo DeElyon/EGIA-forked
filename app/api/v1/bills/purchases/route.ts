@@ -12,6 +12,7 @@ import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
 import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const requestSchema = z.object({
   paymentMethod: z.enum(['WALLET', 'PAYSTACK']),
@@ -142,17 +143,17 @@ export async function POST(request: Request) {
     }
     if (isMissingPurchaseTable(error)) {
       return NextResponse.json({
-        error: 'Utility purchases are not initialized in the database. Apply the platform bill purchases migration and retry.',
+        error: 'Utility purchases are temporarily unavailable. Please try again later.',
       }, { status: 503 })
     }
     if (error instanceof Error && error.message.includes('not configured')) {
-      return NextResponse.json({ error: error.message }, { status: 503 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Bill payments are temporarily unavailable.') }, { status: 503 })
     }
     if (error instanceof Error && error.message.startsWith('Choose a valid')) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Choose a valid bill option and try again.') }, { status: 400 })
     }
     if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
-      return NextResponse.json({ error: error.message }, { status: 502 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'The provider price could not be confirmed. Please try again.') }, { status: 502 })
     }
     console.error('Role bill purchase could not be completed.', error)
     return NextResponse.json({ error: 'The selected bill could not be processed.' }, { status: 502 })

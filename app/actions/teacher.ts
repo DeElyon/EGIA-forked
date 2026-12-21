@@ -6,6 +6,7 @@ import { assessment, assessmentQuestion, assessmentResult, term, teacher, class_
 import { eq, desc, sql, and, inArray, type SQL } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
 import { revalidatePath } from 'next/cache'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 async function getUserId() {
   const session = await auth.getSession()
@@ -37,7 +38,7 @@ export async function createAssessment(data: any) {
     const allTerms = await db.query.term.findMany()
     currentTerm = allTerms[0]
   }
-  if (!currentTerm) throw new Error('No academic term configured in database')
+  if (!currentTerm) throw new Error('No active academic term is set up. Contact your school administrator.')
 
   const assessmentId = randomUUID()
   const { title, description, subjectId, totalMarks, duration, scheduleDate, questions, type, targetClassId, targetDepartment } = data
@@ -918,6 +919,6 @@ export async function updateTeacherApplicationLetterAction(data: {
     return { success: true }
   } catch (err: any) {
     console.error('Failed to update application letter:', err)
-    return { success: false, error: err.message || 'Database update failed.' }
+    return { success: false, error: safeErrorMessage(err, 'The application letter could not be saved. Please try again.') }
   }
 }

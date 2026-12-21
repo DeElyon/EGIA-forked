@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { db } from '@/lib/db'
 import { walletAccount, walletBankAccount, walletSecurity, walletTransaction } from '@/lib/db/schema'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { decryptWalletAccountNumber } from '@/lib/wallet/account-encryption'
 import { disburseKorapayPayout, KorapayPayoutError } from '@/lib/payouts/korapay'
@@ -237,7 +238,7 @@ export async function POST(request: Request) {
         error.message.includes('not configured') ||
         error.message.includes('KORAPAY_BASE_URL')
       )) {
-        return NextResponse.json({ error: error.message }, { status: 503 })
+        return NextResponse.json({ error: safeErrorMessage(error, 'Withdrawals are temporarily unavailable.') }, { status: 503 })
       }
       if (error instanceof KorapayPayoutError && error.outcome === 'REJECTED') {
         await finalizePendingWalletTransfer({
@@ -246,7 +247,7 @@ export async function POST(request: Request) {
           amount,
           currency: 'NGN',
         })
-        return NextResponse.json({ error: error.message || 'Payout could not be completed; wallet funds were restored.' }, { status: 502 })
+        return NextResponse.json({ error: safeErrorMessage(error, 'Payout could not be completed. Check your wallet before trying again.') }, { status: 502 })
       }
       console.error('Korapay wallet transfer outcome is uncertain; funds remain reserved for reconciliation.', error)
       return NextResponse.json({
@@ -291,7 +292,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Wallet does not belong to the active school.' }, { status: 403 })
     }
     if (error instanceof Error && error.message.includes('not configured')) {
-      return NextResponse.json({ error: error.message }, { status: 503 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Withdrawals are temporarily unavailable.') }, { status: 503 })
     }
     console.error('Wallet withdrawal request failed.', error)
     return NextResponse.json({ error: 'Withdrawal could not be processed.' }, { status: 500 })

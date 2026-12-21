@@ -7,6 +7,7 @@ import { generateAdmissionNumber, generateStaffId } from '@/lib/id'
 import { rateLimit } from '@/lib/rate-limit'
 import { isAllowedInvitationRole, validateRegistrationPassword } from '@/lib/auth/portal-role-policy'
 import { getTrustedClientIp } from '@/lib/auth/trusted-client-ip'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 function hashToken(rawToken: string): string {
   return createHash('sha256').update(rawToken.trim()).digest('hex')
@@ -192,7 +193,7 @@ export async function POST(req: NextRequest) {
     })
   } catch (error: any) {
     console.error('Error accepting invitation:', error)
-    return NextResponse.json({ error: error.message || 'Failed to accept invitation' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(error, 'The invitation could not be accepted. Please try again.') }, { status: 500 })
   }
 }
 
@@ -228,6 +229,6 @@ export async function GET(req: NextRequest) {
       }
     })
   } catch (error: any) {
-    return NextResponse.json({ error: error.message || 'Failed to fetch invitation details' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(error, 'Invitation details could not be loaded. Please try again.') }, { status: 500 })
   }
 }

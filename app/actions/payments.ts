@@ -1446,11 +1446,12 @@ export async function renewStudentRegistrationFeeAction(studentId: string) {
     parentId: child.parentId || undefined,
     amount: totalAmount,
     feeType: 'STUDENT_4MONTH_REGISTRATION',
+    reference: paymentReference,
     description: `4-Month Registration Renewal for ${formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName })}`,
     customerEmail: session.user.email || `student_${child.id}@ellearners.app`,
     customerName: formatFullName({ firstName: child.firstName, middleName: child.middleName, lastName: child.lastName }),
     customerPhone: child.phoneNumber || '',
-    redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/dashboard/student/overview?registration_renewed=true`,
+    redirectUrl: `${(process.env.NEXT_SITE_URL || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')}/payment/return?reference=${encodeURIComponent(paymentReference)}`,
     metadata: {
       studentId: child.id,
       paymentType: 'STUDENT_4MONTH_REGISTRATION',

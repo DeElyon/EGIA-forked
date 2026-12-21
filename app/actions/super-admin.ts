@@ -7,6 +7,7 @@ import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { randomUUID } from 'crypto'
 import { sanitizeServerError } from '@/lib/errors'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 import { generateTemporaryPassword } from '@/lib/onboarding-credentials'
 import { sendSchoolApprovalEmailOnce } from '@/lib/school-approval-email'
@@ -173,9 +174,12 @@ export async function processSchoolDeletionRequestAction(requestId: string, conf
     revalidatePath('/dashboard/admin/settings/general')
     return { success: true, deletedUsers: userIds.length }
   } catch (error) {
-    const message = error instanceof Error ? error.message.slice(0, 500) : 'Deletion failed.'
-    await db.update(schoolDeletionRequest).set({ status: 'FAILED', failureReason: message, updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
-    throw new Error(`School deletion did not finish. Retry from Super Admin: ${message}`, { cause: error })
+    const requestIdForError = randomUUID()
+    await db.update(schoolDeletionRequest).set({ status: 'FAILED', failureReason: `Deletion failed. Reference: ${requestIdForError}`, updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
+    console.error('[SERVER ERROR] school deletion failed', { requestId: requestIdForError, error })
+    throw new Error(`School deletion did not finish. Retry from Super Admin. Reference: ${requestIdForError}`, {
+      cause: new Error(safeErrorMessage(error, 'Deletion operation failed.')),
+    })
   }
 }
 

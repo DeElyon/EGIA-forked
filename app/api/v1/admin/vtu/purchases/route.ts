@@ -12,6 +12,7 @@ import { billPurchaseSchema, resolveBill } from '@/lib/vtu/products'
 import { notifyWalletPinLockout } from '@/lib/wallet/notifications'
 import { getOrCreateWallet, getWalletContext, hasSameOrigin } from '@/lib/wallet/server'
 import { paystackApiUrl } from '@/lib/payments/paystack-url'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 const requestSchema = z.object({
   paymentMethod: z.enum(['WALLET', 'PAYSTACK', 'PROVIDER_BALANCE']),
@@ -61,7 +62,7 @@ export async function POST(request: Request) {
     console.error('Super Admin VTU purchase request failed unexpectedly.', error)
     if (isMissingPurchaseTable(error)) {
       return NextResponse.json({
-        error: 'Utility purchases are not initialized in the database. Apply the platform bill purchases migration and retry.',
+        error: 'Utility purchases are temporarily unavailable. Please try again later.',
       }, { status: 503 })
     }
     return NextResponse.json({ error: 'The purchase could not be started. Check the server configuration and retry.' }, { status: 500 })
@@ -104,16 +105,16 @@ async function handlePurchase(request: Request) {
     resolved = await resolveBill(parsed.data.bill, idempotencyKey)
   } catch (error) {
     if (error instanceof Error && error.message.includes('not configured')) {
-      return NextResponse.json({ error: error.message }, { status: 503 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Utility services are temporarily unavailable.') }, { status: 503 })
     }
     if (error instanceof Error && error.message.startsWith('Choose a valid')) {
-      return NextResponse.json({ error: error.message }, { status: 400 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'Choose a valid bill option and try again.') }, { status: 400 })
     }
     if (error instanceof SmeApiError && error.outcome === 'REJECTED') {
-      return NextResponse.json({ error: error.message }, { status: 502 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'The utility provider could not accept this purchase.') }, { status: 502 })
     }
     if (error instanceof Error && (error.message.includes('price') || error.message.includes('amount'))) {
-      return NextResponse.json({ error: error.message }, { status: 502 })
+      return NextResponse.json({ error: safeErrorMessage(error, 'The provider price could not be confirmed. Please try again.') }, { status: 502 })
     }
     console.error('VTU product validation failed.', error)
     return NextResponse.json({ error: 'The selected bill details could not be validated.' }, { status: 502 })

@@ -4,6 +4,7 @@ import { db } from '@/lib/db'
 import { parseCSV } from '@/lib/csv-parser'
 import { randomUUID } from 'crypto'
 import { sql } from 'drizzle-orm'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export async function POST(request: NextRequest) {
   // Check auth session
@@ -174,7 +175,7 @@ export async function POST(request: NextRequest) {
 
   } catch (error: any) {
     console.error('Import process failed:', error)
-    return NextResponse.json({ error: error.message || 'Import failed' }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(error, 'The book list could not be imported. Please try again.') }, { status: 500 })
   }
 }
 
@@ -194,6 +195,6 @@ export async function GET(request: NextRequest) {
     `)
     return NextResponse.json({ success: true, data: list })
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: safeErrorMessage(err, 'The book list could not be loaded. Please try again.') }, { status: 500 })
   }
 }

@@ -1,29 +1,33 @@
 'use client'
 
-import { Suspense, useCallback, useEffect, useState } from 'react'
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useSearchParams } from 'next/navigation'
 import { CheckCircle2, Clock3, XCircle } from 'lucide-react'
 import { SVGLoader } from '@/components/ui/svg-loader'
 import { verifyPaystackPayment } from '@/app/actions/payments'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 function PaymentReturnContent() {
   const searchParams = useSearchParams()
   const reference = searchParams.get('reference') || searchParams.get('payment_reference') || ''
   const [state, setState] = useState<'loading' | 'success' | 'pending' | 'failed' | 'error'>('loading')
   const [message, setMessage] = useState('Confirming your payment securely…')
-  const [showModal, setShowModal] = useState(false)
+  const [showModal, setShowModal] = useState(true)
   const [paymentDetails, setPaymentDetails] = useState<{ amount?: string; feeType?: string; schoolCode?: string; schoolName?: string; purpose?: string; paidAt?: string; reference?: string } | null>(null)
+  const verificationInFlight = useRef(false)
 
   const verifyPayment = useCallback(async () => {
+    if (verificationInFlight.current) return
     if (!reference) {
       setState('error')
       setMessage('No payment reference was supplied.')
       setShowModal(true)
       return
     }
+    verificationInFlight.current = true
     setState('loading')
-    setShowModal(false)
+    setShowModal(true)
     setMessage('Confirming your payment securely…')
     try {
       const result = await verifyPaystackPayment(reference)
@@ -60,14 +64,15 @@ function PaymentReturnContent() {
       if (resStatus === 'success') {
         setMessage('Your payment has been confirmed. The payment ledger and linked account notifications have been updated.')
       } else if (resStatus === 'pending') {
-        setMessage('Your payment is still being processed. Please check again shortly.')
+        setMessage('Your payment is still being processed. We’ll keep checking and update this screen when it is confirmed.')
       } else {
         setMessage(result.error || 'We could not confirm this payment. No successful payment was recorded.')
       }
     } catch (error) {
-      setState('error')
-      setMessage(error instanceof Error ? error.message : 'Payment verification could not be completed.')
+      setState('pending')
+      setMessage(safeErrorMessage(error, 'We could not confirm the payment yet. We’ll keep checking automatically.'))
     } finally {
+      verificationInFlight.current = false
       setShowModal(true)
     }
   }, [reference])
@@ -75,6 +80,12 @@ function PaymentReturnContent() {
   useEffect(() => {
     void verifyPayment()
   }, [verifyPayment])
+
+  useEffect(() => {
+    if (state !== 'pending') return
+    const timer = window.setTimeout(() => void verifyPayment(), 12_000)
+    return () => window.clearTimeout(timer)
+  }, [state, verifyPayment])
 
   const handlePrintReceipt = () => {
     window.print()
@@ -93,8 +104,9 @@ function PaymentReturnContent() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-md animate-in fade-in duration-300">
           <div className={`relative w-full max-w-lg space-y-6 overflow-hidden rounded-[2rem] border bg-slate-900 p-8 text-center shadow-2xl animate-in zoom-in-95 duration-300 ${statusStyles.color === 'emerald' ? 'border-emerald-500/50' : statusStyles.color === 'amber' ? 'border-amber-500/50' : 'border-red-500/50'}`}>
             <div className={`absolute left-0 top-0 h-1.5 w-full ${statusStyles.color === 'emerald' ? 'bg-emerald-500' : statusStyles.color === 'amber' ? 'bg-amber-500' : 'bg-red-500'}`} />
-            <div className={`mx-auto flex h-20 w-20 items-center justify-center rounded-full shadow-lg ${statusStyles.color === 'emerald' ? 'border border-emerald-500 bg-emerald-500/20 text-emerald-400' : statusStyles.color === 'amber' ? 'border border-amber-500 bg-amber-500/20 text-amber-400' : 'border border-red-500 bg-red-500/20 text-red-400'}`}>
-              <Icon className={`h-12 w-12 ${state === 'pending' ? 'animate-pulse' : ''} ${state === 'success' ? 'animate-in zoom-in duration-500' : ''}`} />
+            <div className={`relative mx-auto flex h-20 w-20 items-center justify-center rounded-full shadow-lg ${statusStyles.color === 'emerald' ? 'border border-emerald-500 bg-emerald-500/20 text-emerald-400' : statusStyles.color === 'amber' ? 'border border-amber-500 bg-amber-500/20 text-amber-400' : 'border border-red-500 bg-red-500/20 text-red-400'}`}>
+              {(state === 'loading' || state === 'pending') && <span className="absolute -inset-1 rounded-full border-2 border-amber-400/20 border-t-amber-300 animate-spin" aria-hidden="true" />}
+              <Icon className={`h-10 w-10 ${state === 'pending' || state === 'loading' ? 'animate-pulse' : ''} ${state === 'success' ? 'animate-in zoom-in duration-500' : ''}`} aria-hidden="true" />
             </div>
             <div>
               <span className={`inline-flex rounded-full border px-3.5 py-1 text-[10px] font-black uppercase tracking-widest ${statusStyles.color === 'emerald' ? 'border-emerald-500/30 bg-emerald-500/20 text-emerald-300' : statusStyles.color === 'amber' ? 'border-amber-500/30 bg-amber-500/20 text-amber-300' : 'border-red-500/30 bg-red-500/20 text-red-300'}`}>
@@ -129,10 +141,9 @@ function PaymentReturnContent() {
                     ? <a href={`/api/v1/admin/bulk-enroll/${encodeURIComponent(reference)}/credentials`} className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500">Download one-time credentials CSV</a>
                     : <Link href="/dashboard/parent/payments/history" className="flex h-12 flex-1 items-center justify-center rounded-2xl bg-emerald-600 text-xs font-black text-white shadow-lg transition hover:bg-emerald-500">View payment history</Link>}
                 </>
-              ) : state === 'pending' ? (
+              ) : state === 'pending' || state === 'loading' ? (
                 <>
-                  <button onClick={() => setShowModal(false)} className="h-12 flex-1 rounded-2xl border border-slate-700 bg-slate-800 text-xs font-black text-white hover:bg-slate-700">Close</button>
-                  <button onClick={() => void verifyPayment()} className="h-12 flex-1 rounded-2xl bg-amber-500 text-xs font-black text-slate-950 hover:bg-amber-400">Check payment again</button>
+                  <button onClick={() => void verifyPayment()} disabled={state === 'loading'} className="h-12 flex-1 rounded-xl bg-amber-500 text-sm font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-60">{state === 'loading' ? 'Checking payment…' : 'Check payment now'}</button>
                 </>
               ) : (
                 <>

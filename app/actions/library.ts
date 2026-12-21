@@ -5,6 +5,7 @@ import { db } from '@/lib/db'
 import { libraryBooks, lessonNotes, subject, teacher as teacherTable, user as userTable } from '@/lib/db/schema'
 import { asc, eq } from 'drizzle-orm'
 import { randomUUID } from 'crypto'
+import { safeErrorMessage } from '@/lib/user-facing-error'
 
 export async function getLibrarySubjects() {
   return db.select({ id: subject.id, name: subject.name })
@@ -179,6 +180,6 @@ export async function createLessonNote(data: {
     return { success: true, id }
   } catch (error: any) {
     console.error('Failed to create lesson note:', error)
-    return { success: false, error: error.message || 'Failed to save lesson note' }
+    return { success: false, error: safeErrorMessage(error, 'The lesson note could not be saved. Please try again.') }
   }
 }

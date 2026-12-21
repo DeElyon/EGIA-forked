@@ -16,30 +16,28 @@ export default function Error({
   }, [error])
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex flex-col items-center justify-center p-6 text-center space-y-6">
-      <div className="p-4 bg-rose-500/20 border border-rose-500/30 rounded-3xl text-rose-400 animate-pulse">
-        <AlertTriangle className="w-12 h-12" />
+    <div className="flex min-h-screen flex-col items-center justify-center space-y-6 bg-slate-950 p-6 text-center text-white">
+      <div className="rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-rose-300">
+        <AlertTriangle className="h-10 w-10" aria-hidden="true" />
       </div>
-      <div className="max-w-md space-y-2">
-        <h1 className="text-3xl font-black">Something went wrong!</h1>
-        <p className="text-slate-400 text-sm font-semibold leading-relaxed">
-          {error.message || 'The application could not complete this page request.'}
-        </p>
-        {error.digest && <p className="text-xs font-mono text-slate-500">Reference: {error.digest}</p>}
+      <div className="max-w-md space-y-3">
+        <h1 className="text-2xl font-bold">We couldn’t open this page</h1>
+        <p className="text-sm leading-6 text-slate-300">Try again. If the problem continues, contact support and include the reference below.</p>
+        {error.digest && <p className="text-xs text-slate-400">Reference: {error.digest}</p>}
       </div>
 
       <div className="flex gap-4">
         <Button
           onClick={() => reset()}
-          className="bg-blue-600 hover:bg-blue-500 text-white font-black rounded-xl px-6 h-12 text-xs uppercase tracking-wider shadow-lg"
+          className="h-11 rounded-lg bg-emerald-700 px-5 font-semibold text-white hover:bg-emerald-800"
         >
-          <RefreshCw className="w-4 h-4 mr-2" /> Reload Page
+          <RefreshCw className="mr-2 h-4 w-4" aria-hidden="true" /> Try again
         </Button>
         <a
-          href="/dashboard"
-          className="inline-flex items-center justify-center bg-slate-800 hover:bg-slate-700 text-white font-black rounded-xl px-6 h-12 text-xs uppercase tracking-wider"
+          href="/"
+          className="inline-flex h-11 items-center justify-center rounded-lg bg-slate-800 px-5 text-sm font-semibold text-white hover:bg-slate-700"
         >
-          <Home className="w-4 h-4 mr-2" /> Go to Dashboard
+          <Home className="mr-2 h-4 w-4" aria-hidden="true" /> Go home
         </a>
       </div>
     </div>
