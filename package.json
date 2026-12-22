@@ -32,6 +32,7 @@
     "@radix-ui/react-radio-group": "^1.4.0",
     "@radix-ui/react-slot": "^1.2.5",
     "@radix-ui/react-tabs": "^1.1.14",
+    "@sentry/nextjs": "^11.29.0",
     "@supabase/realtime-js": "^2.112.2",
     "@supabase/server": "^1.5.3",
     "@supabase/ssr": "^0.12.6",
