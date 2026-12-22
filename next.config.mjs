@@ -15,6 +15,10 @@ const nextConfig = {
   images: {
     unoptimized: true,
   },
+  // Allow Server Actions from GitHub Codespaces proxy (x-forwarded-host != origin)
+  serverActions: {
+    allowedDevOrigins: ['localhost:3000', /.*\.app\.github\.dev$/],
+  },
 }
 
 export default withSentryConfig(nextConfig, {
