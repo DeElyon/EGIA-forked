@@ -12,6 +12,7 @@ interface SplitFormProps {
     rememberText?: string;
     forgotText?: string;
     buttonText?: string;
+    appLogo?: string;
     images?: string[];
     imageChangeInterval?: number;
     onSubmit?: (data: { email: string; password: string; remember: boolean }) => void;
@@ -44,7 +45,12 @@ export const SplitForm: React.FC<SplitFormProps> = ({
     rememberText,
     forgotText,
     buttonText,
-    images = [],
+    appLogo,
+    images = [
+        "https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=1000&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?q=80&w=1000&auto=format&fit=crop",
+        "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?q=80&w=1000&auto=format&fit=crop",
+    ],
     imageChangeInterval = 3000,
     onSubmit,
     maxWidth = "56rem",
@@ -117,6 +123,15 @@ export const SplitForm: React.FC<SplitFormProps> = ({
                                 e.currentTarget.style.transform = "scale(1)";
                             }}
                         />
+                    )}
+                    {appLogo && (
+                        <div className="relative z-10 mb-6 flex items-center justify-center">
+                            <img
+                                src={appLogo}
+                                alt="App logo"
+                                className="h-12 w-auto object-contain"
+                            />
+                        </div>
                     )}
                     <div className="relative z-10">
                         {title && <h3 className="text-3xl font-bold">{title}</h3>}
