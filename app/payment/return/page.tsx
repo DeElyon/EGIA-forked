@@ -7,6 +7,7 @@ import { CheckCircle2, Clock3, XCircle } from 'lucide-react'
 import { SVGLoader } from '@/components/ui/svg-loader'
 import { verifyPaystackPayment } from '@/app/actions/payments'
 import { safeErrorMessage } from '@/lib/user-facing-error'
+import { CheckoutForm } from '@/components/checkout/CheckoutForm'
 
 function PaymentReturnContent() {
   const searchParams = useSearchParams()
@@ -132,6 +133,27 @@ function PaymentReturnContent() {
               {paymentDetails?.paidAt && <p className="flex justify-between"><span>Paid at:</span> <span className="font-bold text-white">{new Date(paymentDetails.paidAt).toLocaleString()}</span></p>}
               <p className="flex justify-between"><span>Payment Method:</span> <span className="font-bold text-blue-400">Online payment</span></p>
             </div>
+
+            {state === 'success' && paymentDetails && (
+              <div className="mt-6 rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-lg">
+                <CheckoutForm
+                  productName={paymentDetails.purpose || 'School Payment'}
+                  price={`NGN ${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+                  subtotal={`NGN ${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+                  discount="0.00$"
+                  shipping="0.00$"
+                  total={`${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
+                  productNotes={[
+                    `Reference: ${paymentDetails.reference || 'N/A'}`,
+                    paymentDetails.schoolCode ? `School: ${paymentDetails.schoolName || ''} (${paymentDetails.schoolCode})` : '',
+                    `Paid at: ${new Date(paymentDetails.paidAt || Date.now()).toLocaleString()}`,
+                  ].filter(Boolean)}
+                  onCheckout={() => {
+                    setShowModal(false)
+                  }}
+                />
+              </div>
+            )}
 
             <div className="flex flex-col gap-3 sm:flex-row">
               {state === 'success' ? (

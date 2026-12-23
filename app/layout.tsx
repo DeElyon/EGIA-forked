@@ -4,6 +4,7 @@ import { RealtimeProvider } from '@/components/realtime/RealtimeProvider'
 import { TimeThemeProvider } from '@/components/TimeThemeProvider'
 import { FloatingSupportWidget } from '@/components/support/FloatingSupportWidget'
 import { FloatingLearnAiWidget } from '@/components/learn-ai/FloatingLearnAiWidget'
+import { DockChat } from '@/components/ui/DockChat'
 import { CookieConsentBanner } from '@/components/CookieConsentBanner'
 import { SessionInactivityGuard } from '@/components/auth/SessionInactivityGuard'
 import { ConsentAwareAnalytics } from '@/components/ConsentAwareAnalytics'
@@ -134,6 +135,7 @@ export default function RootLayout({
           </div>
           <FloatingSupportWidget />
           <FloatingLearnAiWidget />
+          <DockChat position="bottom-left" buttonSize={52} title="Support" subtitle="How can we help you?" buttonColor="#4f46e5" />
           <CookieConsentBanner />
         </RealtimeProvider>
         {process.env.NODE_ENV === 'production' && <ConsentAwareAnalytics />}

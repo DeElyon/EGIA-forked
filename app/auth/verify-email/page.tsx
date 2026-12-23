@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Mail, ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
+import AnimatedOTP from '@/components/ui/AnimatedOTP'
 
 export default function VerifyEmailPage() {
   return (
@@ -20,6 +21,11 @@ export default function VerifyEmailPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="px-8 pb-12 space-y-6">
+          <AnimatedOTP
+            cardTitle="Verify Your Email"
+            cardDescription="Enter the one-time verification code sent to your email address to activate your account."
+            digits=""
+          />
           <div className="p-4 bg-slate-50 rounded-2xl text-sm text-slate-500 font-medium">
             Didn't receive the email? Check your spam folder or try again in a few minutes.
           </div>

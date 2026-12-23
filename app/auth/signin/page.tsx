@@ -5,21 +5,19 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Shield, Mail, Lock, Loader2, ArrowRight, GraduationCap, Eye, EyeOff, Crown, UserCheck } from 'lucide-react'
+import { Shield, GraduationCap, Crown, UserCheck } from 'lucide-react'
 import { signInAction, activateIdentityAction } from './actions'
 import { RolePickerModal } from '@/components/auth/RolePickerModal'
 import { LoginContext, UserIdentity } from '@/lib/auth/resolveIdentities'
 import { toast } from 'sonner'
 import { ThemeToggle } from '@/components/ThemeToggle'
+import { SplitForm } from '@/components/ui/SplitForm'
 
 export default function SignInPage() {
   const router = useRouter()
   const [loginMode, setLoginMode] = useState<'standard' | 'superadmin'>('standard')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [showPassword, setShowPassword] = useState(false)
   const [rememberMe, setRememberMe] = useState(true)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -258,110 +256,52 @@ export default function SignInPage() {
               </div>
             )}
 
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="space-y-2">
-                <Label htmlFor="email" className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                  {loginMode === 'superadmin' ? 'Super Admin Email' : 'Email, Staff ID, or Admission Number'}
-                </Label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 w-4 h-4" />
-                  <Input
-                    id="email"
-                    type="text"
-                    autoComplete="username"
-                    inputMode="email"
-                    placeholder={
-                      loginMode === 'superadmin'
-                        ? 'Super admin email address'
-                        : 'Enter your email, staff ID, or admission number'
-                    }
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    required
-                    aria-describedby="email-hint"
-                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                  />
-                </div>
-                <p id="email-hint" className="pl-1 text-xs leading-5 text-slate-600 dark:text-slate-400">
-                  {loginMode === 'superadmin'
-                    ? 'Enter your registered Super Admin email account.'
-                    : 'Use your registered school email address, staff code, or admission number.'}
-                </p>
-              </div>
-
-              <div className="space-y-2">
-                <div className="flex justify-between items-center">
-                  <Label htmlFor="password" className="text-sm font-semibold text-slate-800 dark:text-slate-200">
-                    Password
-                  </Label>
-                  <Link
-                    href="/auth/forgot-password"
-                    className="text-sm font-semibold text-indigo-700 underline-offset-4 hover:underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200"
-                  >
-                    Forgot Password?
-                  </Link>
-                </div>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 w-4 h-4" />
-                  <Input
-                    id="password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    placeholder="••••••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                    className="h-12 rounded-xl border-slate-300 bg-white pl-11 pr-11 text-sm font-medium text-slate-900 placeholder:text-slate-500 focus-visible:ring-indigo-600 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    aria-label={showPassword ? 'Hide password' : 'Show password'}
-                    aria-pressed={showPassword}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-slate-600 hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-600 dark:text-slate-400 dark:hover:text-white"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-3 pt-1">
-                <input
-                  type="checkbox"
-                  id="remember"
-                  checked={rememberMe}
-                  onChange={(e) => setRememberMe(e.target.checked)}
-                  className="size-4 rounded border-slate-400 bg-white text-indigo-700 focus:ring-indigo-600 dark:border-slate-600 dark:bg-slate-950"
-                />
-                <label htmlFor="remember" className="cursor-pointer select-none text-sm text-slate-700 dark:text-slate-300">
-                  Use this portal automatically next time
-                </label>
-              </div>
-
-              <Button
-                type="submit"
-                disabled={loading || isAccountLocked}
-                className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl text-sm font-bold tracking-wide text-white shadow-lg transition-all focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-slate-900 ${
-                  loginMode === 'superadmin'
-                    ? 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
-                    : 'bg-indigo-800 hover:bg-indigo-900 shadow-indigo-900/20'
-                }`}
-              >
-                {isAccountLocked ? (
-                  <span>TRY AGAIN IN {String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:{String(remainingSeconds % 60).padStart(2, '0')}</span>
-                ) : loading ? (
-                  <>
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    <span>AUTHENTICATING...</span>
-                  </>
-                ) : (
-                  <>
-                    <span>{loginMode === 'superadmin' ? 'SUPER ADMIN SIGN IN' : 'SIGN IN'}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </>
-                )}
-              </Button>
-            </form>
+            <SplitForm
+                title={loginMode === 'superadmin' ? 'Super Admin Portal' : 'Welcome Back'}
+                subtitle={loginMode === 'superadmin'
+                    ? 'Secure easy login for Global Platform Administrators.'
+                    : 'Sign in using Email Address, Staff ID (Teacher), or Admission Number.'}
+                formTitle={loginMode === 'superadmin' ? 'Super Admin Sign In' : 'Sign In to your account'}
+                emailLabel={loginMode === 'superadmin' ? 'Super Admin Email' : 'Email, Staff ID, or Admission Number'}
+                passwordLabel="Password"
+                rememberText="Use this portal automatically next time"
+                forgotText="Forgot Password?"
+                buttonText={isAccountLocked ? `TRY AGAIN IN ${String(Math.floor(remainingSeconds / 60)).padStart(2, '0')}:${String(remainingSeconds % 60).padStart(2, '0')}` : loading ? 'AUTHENTICATING...' : (loginMode === 'superadmin' ? 'SUPER ADMIN SIGN IN' : 'SIGN IN')}
+                images={[
+                    "https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=1000&auto=format&fit=crop",
+                    "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?q=80&w=1000&auto=format&fit=crop",
+                    "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?q=80&w=1000&auto=format&fit=crop",
+                ]}
+                appLogo="/logo.svg"
+                imageChangeInterval={5000}
+                maxWidth="56rem"
+                height="640px"
+                backgroundColor="#ffffff"
+                leftPanelBgColor="#000000"
+                leftPanelTextColor="#ffffff"
+                leftPanelSubtitleColor="#d1d5db"
+                imageOpacity={0.6}
+                imageScale={1.1}
+                indicatorActiveColor="#ffffff"
+                indicatorInactiveColor="rgba(255, 255, 255, 0.5)"
+                formTitleColor="#1f2937"
+                labelColor="#4b5563"
+                inputBgColor="#f9fafb"
+                inputFocusBgColor="#ffffff"
+                inputFocusRingColor="#4f46e5"
+                buttonBgColor="#4f46e5"
+                buttonTextColor="#ffffff"
+                className="rounded-3xl border border-slate-200 bg-white/95 shadow-2xl shadow-slate-900/10 backdrop-blur-xl dark:border-slate-700 dark:bg-slate-900/95 dark:shadow-black/30"
+                onSubmit={(data) => {
+                    setEmail(data.email)
+                    setPassword(data.password)
+                    setRememberMe(data.remember)
+                    const syntheticEvent = {
+                        preventDefault: () => {},
+                    } as unknown as React.FormEvent
+                    void handleSubmit(syntheticEvent)
+                }}
+            />
 
             {/* Registration Navigation Links */}
             <div className="space-y-4 border-t border-slate-200 pt-5 text-center dark:border-slate-700">
