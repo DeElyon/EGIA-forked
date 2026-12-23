@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from "react";
 import { cn } from "@/lib/utils";
 
+type DeviceType = "mobile" | "tablet" | "desktop";
+
 interface SplitFormProps {
     title?: string;
     subtitle?: string;
@@ -45,7 +47,7 @@ export const SplitForm: React.FC<SplitFormProps> = ({
     rememberText,
     forgotText,
     buttonText,
-    appLogo,
+    appLogo = "/app-logo.png",
     images = [
         "https://images.unsplash.com/photo-1509062522246-3755977927d7?q=80&w=1000&auto=format&fit=crop",
         "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?q=80&w=1000&auto=format&fit=crop",
@@ -76,6 +78,19 @@ export const SplitForm: React.FC<SplitFormProps> = ({
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
     const [remember, setRemember] = useState(false);
+    const [device, setDevice] = useState<DeviceType>("desktop");
+
+    useEffect(() => {
+        const updateDevice = () => {
+            const width = window.innerWidth;
+            if (width < 768) setDevice("mobile");
+            else if (width < 1024) setDevice("tablet");
+            else setDevice("desktop");
+        };
+        updateDevice();
+        window.addEventListener("resize", updateDevice);
+        return () => window.removeEventListener("resize", updateDevice);
+    }, []);
 
     useEffect(() => {
         if (images.length === 0) return;
@@ -90,24 +105,34 @@ export const SplitForm: React.FC<SplitFormProps> = ({
         onSubmit?.({ email, password, remember });
     };
 
+    const leftPanelWidth = device === "tablet" ? "w-1/3" : "w-1/2";
+    const rightPanelWidth =
+        device === "mobile" ? "w-full" : device === "tablet" ? "w-2/3" : "w-1/2";
+
     return (
-        <div className="min-h-screen w-full bg-white flex items-center justify-center p-8 text-black">
+        <div className="min-h-screen w-full bg-white flex items-center justify-center p-4 sm:p-8 text-black">
             <div
-                className={`w-full rounded-3xl shadow-2xl overflow-hidden flex flex-col md:flex-row ${className}`}
+                className={cn(
+                    "w-full max-w-[32rem] sm:max-w-[72rem] rounded-3xl shadow-2xl overflow-hidden flex flex-col sm:flex-row",
+                    className
+                )}
                 style={{
                     maxWidth,
-                    height,
+                    height: device === "mobile" ? "auto" : height,
                     backgroundColor,
                 }}
             >
-                <div
-                    className="md:w-1/2 relative p-8 flex flex-col justify-between overflow-hidden group"
-                    style={{
-                        backgroundColor: leftPanelBgColor,
-                        color: leftPanelTextColor,
-                    }}
-                >
-                    {images.length > 0 && (
+                {device !== "mobile" && images.length > 0 ? (
+                    <div
+                        className={cn(
+                            leftPanelWidth,
+                            "relative p-8 sm:p-12 flex flex-col justify-between overflow-hidden group"
+                        )}
+                        style={{
+                            backgroundColor: leftPanelBgColor,
+                            color: leftPanelTextColor,
+                        }}
+                    >
                         <img
                             key={currentImageIndex}
                             src={images[currentImageIndex]}
@@ -123,25 +148,25 @@ export const SplitForm: React.FC<SplitFormProps> = ({
                                 e.currentTarget.style.transform = "scale(1)";
                             }}
                         />
-                    )}
-                    {appLogo && (
-                        <div className="relative z-10 mb-6 flex items-center justify-center">
-                            <img
-                                src={appLogo}
-                                alt="App logo"
-                                className="h-12 w-auto object-contain"
-                            />
-                        </div>
-                    )}
-                    <div className="relative z-10">
-                        {title && <h3 className="text-3xl font-bold">{title}</h3>}
-                        {subtitle && (
-                            <p className="mt-2" style={{ color: leftPanelSubtitleColor }}>
-                                {subtitle}
-                            </p>
+                        {appLogo && (
+                            <div className="relative z-10 mb-6 flex items-center justify-center">
+                                <img
+                                    src={appLogo}
+                                    alt="EL Learners App logo"
+                                    className="h-auto w-44 sm:w-52 rounded-xl object-contain"
+                                />
+                            </div>
                         )}
-                    </div>
-                    {images.length > 0 && (
+                        <div className="relative z-10">
+                            {title && (
+                                <h3 className="font-bold text-3xl">{title}</h3>
+                            )}
+                            {subtitle && (
+                                <p className="mt-2 text-sm" style={{ color: leftPanelSubtitleColor }}>
+                                    {subtitle}
+                                </p>
+                            )}
+                        </div>
                         <div className="relative z-10 flex gap-2">
                             {images.map((_, index) => (
                                 <div
@@ -153,12 +178,53 @@ export const SplitForm: React.FC<SplitFormProps> = ({
                                 />
                             ))}
                         </div>
-                    )}
-                </div>
+                    </div>
+                ) : (
+                    images.length > 0 && appLogo && (
+                        <div className="w-full relative p-6 sm:p-8">
+                            <img
+                                key={currentImageIndex}
+                                src={images[currentImageIndex]}
+                                alt=""
+                                className="w-full h-48 sm:h-64 object-cover rounded-2xl transition-transform duration-700"
+                                style={{
+                                    opacity: imageOpacity,
+                                }}
+                                onMouseEnter={(e) => {
+                                    e.currentTarget.style.transform = `scale(${imageScale})`;
+                                }}
+                                onMouseLeave={(e) => {
+                                    e.currentTarget.style.transform = "scale(1)";
+                                }}
+                            />
+                            <div className="relative z-10 mt-4 flex items-center justify-center">
+                                <img
+                                    src={appLogo}
+                                    alt="EL Learners App logo"
+                                    className="h-auto w-44 sm:w-52 rounded-xl object-contain"
+                                />
+                            </div>
+                        </div>
+                    )
+                )}
 
-                <div className="md:w-1/2 p-12 flex flex-col justify-center">
+                <div
+                    className={cn(
+                        rightPanelWidth,
+                        "p-6 sm:p-12 flex flex-col justify-center"
+                    )}
+                    style={{
+                        backgroundColor: device === "mobile" ? "#ffffff" : backgroundColor,
+                    }}
+                >
                     {formTitle && (
-                        <h4 className="text-2xl font-bold mb-6" style={{ color: formTitleColor }}>
+                        <h4
+                            className={cn(
+                                "font-bold mb-6",
+                                device === "mobile" ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"
+                            )}
+                            style={{ color: formTitleColor }}
+                        >
                             {formTitle}
                         </h4>
                     )}

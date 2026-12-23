@@ -141,7 +141,6 @@ function PaymentReturnContent() {
                   price={`NGN ${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
                   subtotal={`NGN ${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
                   discount="0.00$"
-                  shipping="0.00$"
                   total={`${Number(paymentDetails.amount || 0).toLocaleString('en-NG', { minimumFractionDigits: 2 })}`}
                   productNotes={[
                     `Reference: ${paymentDetails.reference || 'N/A'}`,

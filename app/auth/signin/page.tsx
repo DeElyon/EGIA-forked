@@ -272,7 +272,7 @@ export default function SignInPage() {
                     "https://images.unsplash.com/photo-1523050854058-8df90110c9f1?q=80&w=1000&auto=format&fit=crop",
                     "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?q=80&w=1000&auto=format&fit=crop",
                 ]}
-                appLogo="/logo.svg"
+                appLogo="/app-logo.png"
                 imageChangeInterval={5000}
                 maxWidth="56rem"
                 height="640px"

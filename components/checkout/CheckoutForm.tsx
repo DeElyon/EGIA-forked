@@ -18,7 +18,6 @@ interface CheckoutFormProps {
   price?: string;
   subtotal?: string;
   discount?: string;
-  shipping?: string;
   total?: string;
 }
 
@@ -40,7 +39,6 @@ export function CheckoutForm({
   price,
   subtotal,
   discount,
-  shipping,
   total,
 }: CheckoutFormProps = {}) {
   const [quantity, setQuantity] = useState(0);
@@ -50,26 +48,26 @@ export function CheckoutForm({
     <div
       data-slot="checkout-form"
       className={cn(
-        "egia-checkout-container grid grid-cols-[auto] gap-[5px]",
+        "el-checkout-container grid grid-cols-[auto] gap-[5px]",
         className
       )}
     >
       {/* Cart card */}
       <div
         data-slot="checkout-cart-card"
-        className="egia-checkout-card egia-checkout-card--cart w-[400px] bg-white rounded-[19px_19px_7px_7px]"
+        className="el-checkout-card el-checkout-card--cart w-[400px] bg-white rounded-[19px_19px_7px_7px]"
         style={{ boxShadow: cardShadow }}
       >
         <label
           data-slot="checkout-title"
-          className="egia-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
+          className="el-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
         >
           Your cart
         </label>
-        <div className="egia-checkout-products flex flex-col p-[10px]">
+        <div className="el-checkout-products flex flex-col p-[10px]">
           <div
             data-slot="checkout-product"
-            className="egia-checkout-product grid grid-cols-[60px_1fr_80px_1fr] gap-[10px]"
+            className="el-checkout-product grid grid-cols-[60px_1fr_80px_1fr] gap-[10px]"
           >
             <svg
               fill="none"
@@ -117,7 +115,7 @@ export function CheckoutForm({
               {productName && (
                 <span
                   data-slot="checkout-product-name"
-                  className="egia-checkout-product-name block text-[13px] font-semibold text-[#47484b] mb-[8px]"
+                  className="el-checkout-product-name block text-[13px] font-semibold text-[#47484b] mb-[8px]"
                 >
                   {productName}
                 </span>
@@ -125,7 +123,7 @@ export function CheckoutForm({
               {productNotes.map((note, i) => (
                 <p
                   key={i}
-                  className="egia-checkout-product-note text-[11px] font-semibold text-[#7a7c81]"
+                  className="el-checkout-product-note text-[11px] font-semibold text-[#7a7c81]"
                 >
                   {note}
                 </p>
@@ -133,7 +131,7 @@ export function CheckoutForm({
             </div>
             <div
               data-slot="checkout-quantity"
-              className="egia-checkout-quantity h-[30px] grid grid-cols-[1fr_1fr_1fr] mx-auto bg-white border border-[#e5e5e5] rounded-[7px]"
+              className="el-checkout-quantity h-[30px] grid grid-cols-[1fr_1fr_1fr] mx-auto bg-white border border-[#e5e5e5] rounded-[7px]"
               style={{ filter: dropShadow }}
             >
               <button
@@ -146,7 +144,7 @@ export function CheckoutForm({
                     onQuantityChange?.(-1);
                   }
                 }}
-                className="egia-checkout-quantity-btn w-[30px] h-[30px] flex items-center justify-center border-0 outline-none bg-transparent pb-[2px]"
+                className="el-checkout-quantity-btn w-[30px] h-[30px] flex items-center justify-center border-0 outline-none bg-transparent pb-[2px]"
                 aria-label="Decrease quantity"
               >
                 <svg
@@ -167,7 +165,7 @@ export function CheckoutForm({
               </button>
               <label
                 data-slot="checkout-quantity-value"
-                className="egia-checkout-quantity-value w-[20px] h-[30px] flex items-center justify-center pb-[2px] text-[15px] font-bold text-[#47484b]"
+                className="el-checkout-quantity-value w-[20px] h-[30px] flex items-center justify-center pb-[2px] text-[15px] font-bold text-[#47484b]"
               >
                 {quantity}
               </label>
@@ -178,7 +176,7 @@ export function CheckoutForm({
                   setQuantity(quantity + 1);
                   onQuantityChange?.(1);
                 }}
-                className="egia-checkout-quantity-btn w-[30px] h-[30px] flex items-center justify-center border-0 outline-none bg-transparent pb-[2px]"
+                className="el-checkout-quantity-btn w-[30px] h-[30px] flex items-center justify-center border-0 outline-none bg-transparent pb-[2px]"
                 aria-label="Increase quantity"
               >
                 <svg
@@ -201,7 +199,7 @@ export function CheckoutForm({
             {price && (
               <label
                 data-slot="checkout-price"
-                className="egia-checkout-price egia-checkout-price--small text-[15px] mt-0 mr-0 mb-auto ml-auto"
+                className="el-checkout-price el-checkout-price--small text-[15px] mt-0 mr-0 mb-auto ml-auto"
               >
                 {price}
               </label>
@@ -213,18 +211,18 @@ export function CheckoutForm({
       {/* Coupons card */}
       <div
         data-slot="checkout-coupons-card"
-        className="egia-checkout-card egia-checkout-card--coupons w-[400px] bg-white rounded-[7px]"
+        className="el-checkout-card el-checkout-card--coupons w-[400px] bg-white rounded-[7px]"
         style={{ boxShadow: cardShadow }}
       >
         <label
           data-slot="checkout-title"
-          className="egia-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
+          className="el-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
         >
           Apply coupons
         </label>
         <form
           data-slot="checkout-coupon-form"
-          className="egia-checkout-coupon-form grid grid-cols-[1fr_80px] gap-[10px] p-[10px]"
+          className="el-checkout-coupon-form grid grid-cols-[1fr_80px] gap-[10px] p-[10px]"
           onSubmit={(e) => {
             e.preventDefault();
             const code = couponRef.current?.value ?? "";
@@ -238,13 +236,13 @@ export function CheckoutForm({
             ref={couponRef}
             type="text"
             placeholder=""
-            className="egia-checkout-input-field h-[36px] pl-[12px] rounded-[5px] outline-none border border-[#e5e5e5] focus:border-transparent focus:ring-4 focus:ring-[#242424] focus:bg-transparent"
+            className="el-checkout-input-field h-[36px] pl-[12px] rounded-[5px] outline-none border border-[#e5e5e5] focus:border-transparent focus:ring-4 focus:ring-[#242424] focus:bg-transparent"
             style={{ filter: dropShadow, transition: `all 0.3s ${ease}` }}
           />
           <button
             type="submit"
             data-slot="checkout-coupon-button"
-            className="egia-checkout-coupon-button flex flex-row items-center justify-center gap-[10px] w-full h-[36px] px-[18px] bg-gradient-to-b from-[#4480FF] via-[#115DFC] to-[#0550ED] rounded-[5px] border-0 font-normal font-semibold text-[12px] leading-[15px] text-white"
+            className="el-checkout-coupon-button flex flex-row items-center justify-center gap-[10px] w-full h-[36px] px-[18px] bg-gradient-to-b from-[#4480FF] via-[#115DFC] to-[#0550ED] rounded-[5px] border-0 font-normal font-semibold text-[12px] leading-[15px] text-white"
             style={{ boxShadow: liftShadow }}
           >
             Apply
@@ -255,30 +253,30 @@ export function CheckoutForm({
       {/* Checkout card */}
       <div
         data-slot="checkout-checkout-card"
-        className="egia-checkout-card egia-checkout-card--checkout w-[400px] bg-white rounded-[9px_9px_19px_19px]"
+        className="el-checkout-card el-checkout-card--checkout w-[400px] bg-white rounded-[9px_9px_19px_19px]"
         style={{ boxShadow: cardShadow }}
       >
         <label
           data-slot="checkout-title"
-          className="egia-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
+          className="el-checkout-title w-full h-[40px] relative flex items-center pl-[20px] border-b border-[#efeff3] font-bold text-[11px] text-[#63656b]"
         >
           Checkout
         </label>
         <div
           data-slot="checkout-details"
-          className="egia-checkout-details grid grid-cols-[3fr_1fr] p-[10px] gap-[5px]"
+          className="el-checkout-details grid grid-cols-[3fr_1fr] p-[10px] gap-[5px]"
         >
           {subtotal && (
             <>
               <span
                 data-slot="checkout-detail-label"
-                className="egia-checkout-detail-label mt-auto mr-auto mb-auto ml-0 text-[11px] font-bold text-[#707175]"
+                className="el-checkout-detail-label mt-auto mr-auto mb-auto ml-0 text-[11px] font-bold text-[#707175]"
               >
                 Your cart subtotal:
               </span>
               <span
                 data-slot="checkout-detail-value"
-                className="egia-checkout-detail-value mt-auto mr-0 mb-auto ml-auto text-[13px] font-semibold text-[#47484b]"
+                className="el-checkout-detail-value mt-auto mr-0 mb-auto ml-auto text-[13px] font-semibold text-[#47484b]"
               >
                 {subtotal}
               </span>
@@ -288,43 +286,27 @@ export function CheckoutForm({
             <>
               <span
                 data-slot="checkout-detail-label"
-                className="egia-checkout-detail-label mt-auto mr-auto mb-auto ml-0 text-[11px] font-bold text-[#707175]"
+                className="el-checkout-detail-label mt-auto mr-auto mb-auto ml-0 text-[11px] font-bold text-[#707175]"
               >
                 Discount through applied coupons:
               </span>
               <span
                 data-slot="checkout-detail-value"
-                className="egia-checkout-detail-value mt-auto mr-0 mb-auto ml-auto text-[13px] font-semibold text-[#47484b]"
+                className="el-checkout-detail-value mt-auto mr-0 mb-auto ml-auto text-[13px] font-semibold text-[#47484b]"
               >
                 {discount}
-              </span>
-            </>
-          )}
-          {shipping && (
-            <>
-              <span
-                data-slot="checkout-detail-label"
-                className="egia-checkout-detail-label mt-auto mr-auto mb-auto ml-0 text-[11px] font-bold text-[#707175]"
-              >
-                Shipping fees:
-              </span>
-              <span
-                data-slot="checkout-detail-value"
-                className="egia-checkout-detail-value mt-auto mr-0 mb-auto ml-auto text-[13px] font-semibold text-[#47484b]"
-              >
-                {shipping}
               </span>
             </>
           )}
         </div>
         <div
           data-slot="checkout-footer"
-          className="egia-checkout-footer flex items-center justify-between pt-[10px] pr-[10px] pb-[10px] pl-[20px] bg-[#efeff3]"
+          className="el-checkout-footer flex items-center justify-between pt-[10px] pr-[10px] pb-[10px] pl-[20px] bg-[#efeff3]"
         >
           {total && (
             <label
               data-slot="checkout-price"
-              className="egia-checkout-price relative text-[22px] text-[#2B2B2F] font-black"
+              className="el-checkout-price relative text-[22px] text-[#2B2B2F] font-black"
             >
               <sup className="text-[13px]">$</sup>{total}
             </label>
@@ -333,7 +315,7 @@ export function CheckoutForm({
             type="button"
             data-slot="checkout-btn"
             onClick={onCheckout}
-            className="egia-checkout-btn flex flex-row items-center justify-center w-[150px] h-[36px] bg-gradient-to-b from-[#4480FF] via-[#115DFC] to-[#0550ED] rounded-[7px] border-0 outline-none text-white text-[13px] font-semibold"
+            className="el-checkout-btn flex flex-row items-center justify-center w-[150px] h-[36px] bg-gradient-to-b from-[#4480FF] via-[#115DFC] to-[#0550ED] rounded-[7px] border-0 outline-none text-white text-[13px] font-semibold"
             style={{
               boxShadow: liftShadow,
               transition: `all 0.3s ${ease}`,
