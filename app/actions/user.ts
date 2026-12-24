@@ -245,6 +245,7 @@ export async function getDashboardIdentity() {
 
   let profileImage: string | null = null
   let profileSchoolId: string | null = null
+  let linkedParentId: string | null = null
   switch (session.user.role.toUpperCase()) {
     case 'STUDENT':
     case 'PUPIL': {
@@ -261,6 +262,7 @@ export async function getDashboardIdentity() {
       })
       profileImage = profile?.profileImage || null
       profileSchoolId = profile?.schoolId || null
+      linkedParentId = profile?.id || null
       break
     }
     case 'TEACHER': {
@@ -273,7 +275,15 @@ export async function getDashboardIdentity() {
     }
   }
 
-  const schoolId = profileSchoolId || userRecord.schoolId
+  if (!profileSchoolId && linkedParentId) {
+    const linkedChild = await db.query.student.findFirst({
+      where: eq(student.parentId, linkedParentId),
+      columns: { schoolId: true },
+    })
+    profileSchoolId = linkedChild?.schoolId || null
+  }
+
+  const schoolId = userRecord.schoolId || profileSchoolId
   const schoolRecord = schoolId
     ? await db.query.school.findFirst({ where: eq(schoolTable.id, schoolId) })
     : null
@@ -281,7 +291,9 @@ export async function getDashboardIdentity() {
   return {
     name: userRecord.name || session.user.name || null,
     email: userRecord.email || session.user.email || null,
-    avatarUrl: profileImage || userRecord.image || schoolRecord?.logoUrl || null,
+    avatarUrl: profileImage || userRecord.image || null,
+    schoolName: schoolRecord?.name || null,
+    schoolLogoUrl: schoolRecord?.logoUrl || null,
   }
 }
 

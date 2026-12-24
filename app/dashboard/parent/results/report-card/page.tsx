@@ -74,6 +74,22 @@ export default function ParentReportCardPage() {
       return
     }
 
+    let studentPhoto: HTMLImageElement | null = null
+    if (c.studentProfileImage) {
+      const photo = new Image()
+      photo.crossOrigin = 'anonymous'
+      try {
+        await new Promise<void>((resolve, reject) => {
+          photo.onload = () => resolve()
+          photo.onerror = () => reject(new Error('The student profile picture could not be loaded.'))
+          photo.src = c.studentProfileImage as string
+        })
+        studentPhoto = photo
+      } catch (error) {
+        console.warn('Report-card profile picture could not be loaded for PNG export.', error)
+      }
+    }
+
     const canvas = document.createElement('canvas')
     canvas.width = 1000
     canvas.height = 1350
@@ -119,7 +135,15 @@ export default function ParentReportCardPage() {
     // Student Title Section
     ctx.fillStyle = '#022C22'
     ctx.font = 'bold 32px sans-serif'
-    ctx.fillText(c.studentName, 60, 290)
+    ctx.fillText(c.studentName, 60, 290, studentPhoto ? 700 : 850)
+    if (studentPhoto) {
+      ctx.save()
+      ctx.beginPath()
+      ctx.arc(875, 285, 52, 0, Math.PI * 2)
+      ctx.clip()
+      ctx.drawImage(studentPhoto, 823, 233, 104, 104)
+      ctx.restore()
+    }
 
     ctx.fillStyle = '#475569'
     ctx.font = 'bold 20px sans-serif'
@@ -573,12 +597,21 @@ export default function ParentReportCardPage() {
                 <div className="h-4 bg-emerald-600 w-full" />
                 <CardContent className="p-10">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-6 border-b border-slate-100 pb-8 mb-8">
-                    <div>
+                    <div className="flex min-w-0 items-center gap-4">
+                      <img
+                        src={c.studentProfileImage || '/placeholder-user.jpg'}
+                        alt={`${c.studentName} profile`}
+                        onError={(event) => { event.currentTarget.src = '/placeholder-user.jpg' }}
+                        className="size-16 shrink-0 rounded-2xl border border-slate-200 bg-slate-100 object-cover sm:size-20"
+                      />
+                      <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-2 text-xs font-black uppercase text-emerald-600 tracking-wider">
                         <User className="w-4 h-4" /> Student Academic Transcript
                       </div>
-                      <h2 className="text-3xl font-black text-slate-900">{c.studentName}</h2>
-                      <p className="text-slate-500 font-bold mt-1">Class: {c.className} • {c.term || 'First Term'} • {c.session || '2026/2027'} Session</p>
+                      <h2 className="truncate text-2xl font-black text-slate-900 sm:text-3xl">{c.studentName}</h2>
+                      <p className="mt-1 text-sm font-bold text-slate-500">Class: {c.className} • {c.term || 'First Term'} • {c.session || '2026/2027'} Session</p>
+                      <p className="mt-1 text-xs font-semibold text-slate-500">{c.schoolName || 'School'}{c.schoolLocation ? ` · ${c.schoolLocation}` : ''}</p>
+                      </div>
                     </div>
 
                     <div className="flex flex-col md:items-end gap-3">

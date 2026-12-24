@@ -38,9 +38,17 @@ export type ReportCard = {
   createdAt: string
   schoolName?: string
   schoolLogoUrl?: string | null
+  schoolLocation?: string | null
+  studentProfileImage?: string | null
 }
 
-function getReportCard(row: typeof reportCardTable.$inferSelect, schoolName?: string, schoolLogoUrl?: string | null): ReportCard {
+function getReportCard(
+  row: typeof reportCardTable.$inferSelect,
+  schoolName?: string,
+  schoolLogoUrl?: string | null,
+  schoolLocation?: string | null,
+  studentProfileImage?: string | null,
+): ReportCard {
   return {
     id: row.id,
     schoolId: row.schoolId || '',
@@ -57,6 +65,8 @@ function getReportCard(row: typeof reportCardTable.$inferSelect, schoolName?: st
     createdAt: row.createdAt?.toISOString() || new Date().toISOString(),
     schoolName,
     schoolLogoUrl,
+    schoolLocation,
+    studentProfileImage,
   }
 }
 
@@ -196,12 +206,17 @@ export async function getReportCards(): Promise<ReportCard[]> {
     card: reportCardTable,
     schoolName: school.name,
     schoolLogoUrl: school.logoUrl,
+    schoolLocation: school.location,
+    studentProfileImage: student.profileImage,
   }).from(reportCardTable)
     .leftJoin(school, eq(reportCardTable.schoolId, school.id))
+    .leftJoin(student, eq(reportCardTable.studentId, student.id))
     .where(conditions.length ? and(...conditions) : undefined)
     .orderBy(reportCardTable.createdAt)
 
-  return rows.map(({ card, schoolName, schoolLogoUrl }) => getReportCard(card, schoolName || undefined, schoolLogoUrl))
+  return rows.map(({ card, schoolName, schoolLogoUrl, schoolLocation, studentProfileImage }) =>
+    getReportCard(card, schoolName || undefined, schoolLogoUrl, schoolLocation, studentProfileImage),
+  )
 }
 
 export async function saveReportCard(data: {

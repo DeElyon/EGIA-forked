@@ -44,6 +44,11 @@ import { Button } from '@/components/ui/button'
 
 interface SidebarProps {
   role: 'admin' | 'teacher' | 'parent' | 'student' | 'super-admin'
+  avatarUrl?: string | null
+  schoolLogoUrl?: string | null
+  schoolName?: string | null
+  identityName?: string | null
+  userEmail?: string | null
   isOpen?: boolean
   onClose?: () => void
 }
@@ -84,7 +89,7 @@ function getSidebarGroupId(link: SidebarLink) {
   return 'more'
 }
 
-export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
+export function Sidebar({ role, avatarUrl, schoolLogoUrl, schoolName, identityName, userEmail, isOpen = false, onClose }: SidebarProps) {
   const pathname = usePathname()
   const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({})
 
@@ -243,66 +248,35 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
   const config = configMap[role] || configMap.admin
   const [isAdultEnrolled, setIsAdultEnrolled] = React.useState(false)
   const [isAppointedTeacher, setIsAppointedTeacher] = React.useState(false)
-  const [schoolInfo, setSchoolInfo] = React.useState<{ name: string; logoUrl: string } | null>(null)
   const [adminRoleInfo, setAdminRoleInfo] = React.useState<{ level: string; department?: string | null } | null>(null)
 
   React.useEffect(() => {
+    if (role !== 'admin') return
     const supabase = createClient()
-    async function loadSchoolBranding() {
+    async function loadAdminRole() {
       const { data } = await supabase.auth.getUser()
       const user = data?.user
       if (!user) return
 
-      // Fetch user's school
-      const userLookup = await supabase
-        .from('user')
-        .select('schoolid')
-        .eq('id', user.id)
+      const roleLookup = await supabase
+        .from('school_admin_roles')
+        .select('level, department')
+        .eq('userid', user.id)
+        .eq('is_active', true)
         .maybeSingle()
-      if (userLookup.error) throw userLookup.error
+      if (roleLookup.error) throw roleLookup.error
+      const roleRec = (roleLookup as unknown as { data: { level?: unknown; department?: unknown } | null }).data
 
-      const userRec = (userLookup as unknown as { data: { schoolid?: string | null } | null }).data
-      const schoolId = userRec?.schoolid || (typeof user.user_metadata?.school_id === 'string' ? user.user_metadata.school_id : null)
-
-      if (schoolId) {
-        const schoolLookup = await supabase
-          .from('school')
-          .select('name, logo_url')
-          .eq('id', schoolId)
-          .maybeSingle()
-        if (schoolLookup.error) throw schoolLookup.error
-        const school = (schoolLookup as unknown as { data: { name?: unknown; logo_url?: unknown } | null }).data
-
-        if (school) {
-          setSchoolInfo({
-            name: typeof school.name === 'string' ? school.name : 'EL LEARNERS',
-            logoUrl: typeof school.logo_url === 'string' ? school.logo_url : '/logo.svg',
-          })
-        }
-      }
-
-      // Fetch admin role level if role is admin
-      if (role === 'admin') {
-        const roleLookup = await supabase
-          .from('school_admin_roles')
-          .select('level, department')
-          .eq('userid', user.id)
-          .eq('is_active', true)
-          .maybeSingle()
-        if (roleLookup.error) throw roleLookup.error
-        const roleRec = (roleLookup as unknown as { data: { level?: unknown; department?: unknown } | null }).data
-
-        if (roleRec) {
-          setAdminRoleInfo({
-            level: typeof roleRec.level === 'string' ? roleRec.level : 'PRIMARY_ADMIN',
-            department: typeof roleRec.department === 'string' ? roleRec.department : null,
-          })
-        }
+      if (roleRec) {
+        setAdminRoleInfo({
+          level: typeof roleRec.level === 'string' ? roleRec.level : 'PRIMARY_ADMIN',
+          department: typeof roleRec.department === 'string' ? roleRec.department : null,
+        })
       }
     }
 
-    loadSchoolBranding().catch((error: unknown) => {
-      console.error('Could not load dashboard school branding:', error)
+    loadAdminRole().catch((error: unknown) => {
+      console.error('Could not load dashboard admin role:', error)
     })
   }, [role])
 
@@ -391,11 +365,11 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
               <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-slate-200 bg-gradient-to-br from-blue-50 via-emerald-50 to-rose-50 shadow-sm">
                 {role === 'super-admin' ? (
                   <Shield className="h-6 w-6 text-indigo-700" />
-                ) : schoolInfo?.logoUrl ? (
+                ) : schoolLogoUrl ? (
                   <img
-                    src={schoolInfo.logoUrl}
-                    alt={schoolInfo.name || 'School Logo'}
-                    className="h-full w-full object-cover"
+                    src={schoolLogoUrl}
+                    alt={schoolName ? `${schoolName} logo` : 'School logo'}
+                    className="h-full w-full bg-white p-1 object-contain"
                     onError={(event) => {
                       (event.target as HTMLImageElement).src = '/logo.svg'
                     }}
@@ -406,7 +380,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
               </div>
               <div className="overflow-hidden leading-tight">
                 <h2 className="truncate text-sm font-extrabold tracking-tight text-slate-950">
-                  {role === 'super-admin' ? 'Super Admin' : schoolInfo?.name || 'EL Learners'}
+                  {role === 'super-admin' ? 'Super Admin' : schoolName || 'EL Learners'}
                 </h2>
                 <p className="truncate pt-1 text-xs font-medium text-slate-500">
                   {role === 'super-admin' ? 'Global administration' : role === 'admin' ? (
@@ -488,12 +462,16 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
         <div className="sticky bottom-0 z-20 mt-auto border-t border-slate-200 bg-white/95 px-5 pt-3 pb-5 shadow-[0_-8px_20px_-16px_rgba(15,23,42,0.35)] backdrop-blur-md dark:border-slate-700 dark:bg-slate-950/95">
           <div className="rounded-2xl border border-slate-300 bg-white p-4 shadow-lg shadow-slate-900/10 dark:border-slate-600 dark:bg-slate-900">
             <div className="mb-4 flex items-center gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-white shadow-sm ring-1 ring-blue-800 dark:bg-blue-500 dark:ring-blue-300">
-                {role[0].toUpperCase()}
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-blue-700 text-white shadow-sm ring-1 ring-blue-800 dark:bg-blue-500 dark:ring-blue-300">
+                {avatarUrl ? (
+                  <img src={avatarUrl} alt={identityName ? `${identityName} profile` : 'Profile'} className="h-full w-full object-cover" onError={(event) => { event.currentTarget.src = '/placeholder-user.jpg' }} />
+                ) : (
+                  <span aria-hidden="true">{identityName?.trim().charAt(0).toUpperCase() || role[0].toUpperCase()}</span>
+                )}
               </div>
               <div className="min-w-0 overflow-hidden">
-                <p className="truncate text-sm font-extrabold capitalize text-slate-950 dark:text-white">{role.replace('-', ' ')} account</p>
-                <p className="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">EL Learners workspace</p>
+                <p className="truncate text-sm font-extrabold text-slate-950 dark:text-white">{identityName || `${role.replace('-', ' ')} account`}</p>
+                <p className="truncate text-xs font-semibold text-slate-600 dark:text-slate-300">{userEmail || 'EL Learners workspace'}</p>
               </div>
             </div>
             <Button

@@ -1,7 +1,7 @@
 'use server'
 
 import { db } from '@/lib/db'
-import { assessment, assessmentQuestion, assessmentResult, studentAnswer, student, teacher, term, assessmentSchedule, cbtSessions, feeStructure, payment, parent, subject, class_, teacherOnSubject } from '@/lib/db/schema'
+import { assessment, assessmentQuestion, assessmentResult, studentAnswer, student, teacher, term, assessmentSchedule, cbtSessions, feeStructure, payment, parent, subject, class_, teacherOnSubject, school } from '@/lib/db/schema'
 import { eq, and, desc, inArray } from 'drizzle-orm'
 import { sql } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
@@ -18,13 +18,37 @@ import { claimFeeReminder, releaseFeeReminderClaim } from '@/lib/fees/fee-remind
 
 type SubmittedCbtAnswer = { questionId: string; answer: string | string[] }
 type ProctorLogEntry = { timestamp: string; type: string; message: string }
+type AssessmentDraftInput = {
+  title: string
+  subjectId: string
+  targetClassId: string
+  duration: number
+  description?: string | null
+  targetDepartment?: string | null
+  type?: string
+  passingScore?: number
+  scheduledDate?: string | null
+  startDate?: string | null
+  scheduledTime?: string | null
+  endDate?: string | null
+  startTime?: string | null
+  endTime?: string | null
+  classId?: string | null
+}
+type AssessmentQuestionDraft = {
+  question: string
+  type: string
+  options?: unknown
+  answer?: string | string[]
+  points?: number
+  explanation?: string | null
+}
 
 const CBT_PROCTOR_EVENTS = new Set([
-  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'NO_FACE_DETECTED', 'MULTIPLE_PERSONS',
-  'PROHIBITED_OBJECT', 'MEDIA_STREAM_FALLBACK', 'MEDIA_STREAM_SUCCESS',
+  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'CAMERA_INTERRUPTED', 'MEDIA_STREAM_SUCCESS',
 ])
 const CBT_VIOLATION_EVENTS = new Set([
-  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'NO_FACE_DETECTED', 'MULTIPLE_PERSONS', 'PROHIBITED_OBJECT',
+  'WINDOW_CLOSED', 'WINDOW_UNFOCUSED', 'CAMERA_INTERRUPTED',
 ])
 
 export async function recordCbtProctorEvent(assessmentId: string, type: string, message: string) {
@@ -338,6 +362,7 @@ export async function saveProctoredAssessmentResult(data: {
     : null
 
   const resultId = crypto.randomUUID()
+  let trustedTimeSpent = boundedTimeSpent
   await db.transaction(async (tx) => {
     const activeSession = await tx.query.cbtSessions.findFirst({
       where: and(
@@ -347,6 +372,13 @@ export async function saveProctoredAssessmentResult(data: {
       ),
     })
     if (!activeSession) throw new Error('There is no active CBT session to submit.')
+
+    const serverElapsedSeconds = Math.max(0, Math.floor((Date.now() - activeSession.startedAt.getTime()) / 1000))
+    trustedTimeSpent = Math.min(
+      boundedTimeSpent,
+      serverElapsedSeconds,
+      Math.max(60, Math.trunc(Number(dbAssessment.duration) || 30) * 60),
+    )
 
     const terminatedByProctor = activeSession.status === 'TERMINATED' || Number(activeSession.warningCount || 0) >= 3
     const submittedAnswers = terminatedByProctor
@@ -378,7 +410,7 @@ export async function saveProctoredAssessmentResult(data: {
       score: submittedScore.toString(),
       totalQuestions: dbAssessment.questions.length,
       correctAnswers: submittedCorrectAnswers,
-      timeSpent: boundedTimeSpent,
+      timeSpent: trustedTimeSpent,
       status: terminatedByProctor ? 'failed_proctoring' : data.status,
       assessmentVideo,
       warningCount: Number(activeSession.warningCount || 0),
@@ -433,7 +465,7 @@ export async function startCbtSession(assessmentId: string, providedAccessCode?:
   })
   if (active) {
     if (active.assessmentId !== assessmentId) throw new Error('Finish your active CBT before starting another assessment.')
-    return { sessionId: active.id }
+    return { sessionId: active.id, startedAt: active.startedAt.toISOString(), serverNow: new Date().toISOString() }
   }
   if (dbAssessment.type === 'EXAM_CBT') {
     assertCbtAccessCode(session.user.id, dbAssessment.accessCode, providedAccessCode)
@@ -441,15 +473,16 @@ export async function startCbtSession(assessmentId: string, providedAccessCode?:
     assertCbtAccessCode(session.user.id, dbAssessment.accessCode, providedAccessCode)
   }
   const sessionId = crypto.randomUUID()
+  const startedAt = new Date()
   await db.insert(cbtSessions).values({
     id: sessionId,
     assessmentId,
     studentId: studentProfile.id,
     accessCode: 'SESSION',
     status: 'ONGOING',
-    startedAt: new Date(),
+    startedAt,
   })
-  return { sessionId }
+  return { sessionId, startedAt: startedAt.toISOString(), serverNow: new Date().toISOString() }
 }
 
 export async function verifyCbtAccessCode(assessmentId: string, providedAccessCode: string) {
@@ -617,6 +650,8 @@ export async function getAssessmentWithQuestions(id: string, providedAccessCode?
       status: dbAssessment.status,
       schoolId: dbAssessment.schoolId,
       totalPoints: dbAssessment.totalPoints,
+      duration: dbAssessment.duration,
+      type: dbAssessment.type,
       subject: dbAssessment.subject,
       questions: dbAssessment.questions.map((question) => ({
         id: question.id,
@@ -632,7 +667,7 @@ export async function getAssessmentWithQuestions(id: string, providedAccessCode?
   return dbAssessment
 }
 
-export async function saveAssessmentWithQuestions(assessmentData: any, questions: any[]) {
+export async function saveAssessmentWithQuestions(assessmentData: AssessmentDraftInput, questions: AssessmentQuestionDraft[]) {
   const session = await auth.getSession()
   if (!session?.user || session.user.role !== 'TEACHER') throw new Error('Unauthorized')
   const teacherProfile = await db.query.teacher.findFirst({ where: eq(teacher.userId, session.user.id) })
@@ -690,7 +725,7 @@ export async function saveAssessmentWithQuestions(assessmentData: any, questions
       totalPoints: questions.reduce((sum, q) => sum + (q.points || 1), 0),
       scheduledDate: assessmentData.scheduledDate || assessmentData.startDate || null,
       scheduledTime: assessmentData.scheduledTime || assessmentData.endDate || null,
-    } as any)
+    })
 
     const questionInserts = questions.map((q, idx) => ({
       id: crypto.randomUUID(),
@@ -705,7 +740,7 @@ export async function saveAssessmentWithQuestions(assessmentData: any, questions
     }))
 
     if (questionInserts.length > 0) {
-      await tx.insert(assessmentQuestion).values(questionInserts as any)
+      await tx.insert(assessmentQuestion).values(questionInserts)
     }
 
     // Insert real-time assessment schedule record
@@ -761,16 +796,37 @@ export async function getLoggedInStudentAndQuestions(assessmentId: string, provi
       text: q.questionText,
       questionType: q.questionType,
       options: shuffledOptions,
+      imageUrl: q.imageUrl,
       points: q.points || 1,
     }
   })
 
   const shuffledQuestions = [...questionsList].sort(() => Math.random() - 0.5)
+  const schoolRecord = studentProfile.schoolId
+    ? await db.query.school.findFirst({ where: eq(school.id, studentProfile.schoolId) })
+    : null
+  const activeSession = await db.query.cbtSessions.findFirst({
+    where: and(
+      eq(cbtSessions.studentId, studentProfile.id),
+      eq(cbtSessions.assessmentId, assessmentId),
+      eq(cbtSessions.status, 'ONGOING'),
+    ),
+  })
 
   return {
     studentId: studentProfile.id,
+    studentName: [studentProfile.firstName, studentProfile.middleName, studentProfile.lastName].filter(Boolean).join(' '),
+    profileImage: studentProfile.profileImage,
+    className: studentProfile.class,
+    schoolName: schoolRecord?.name || 'School',
+    schoolLocation: schoolRecord?.location || '',
     questions: shuffledQuestions,
-    title: dbAssessment?.title || 'Assessment CBT'
+    title: dbAssessment.title || 'Assessment CBT',
+    subjectName: dbAssessment.subject?.name || 'Assessment',
+    assessmentType: dbAssessment.type,
+    durationSeconds: Math.max(60, Math.trunc(Number(dbAssessment.duration) || 30) * 60),
+    activeSessionStartedAt: activeSession?.startedAt?.toISOString() || null,
+    serverNow: new Date().toISOString(),
   }
 }
 

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { Sidebar } from '@/components/layout/sidebar'
-import { User, Download, X, Smartphone, CheckCircle, Menu, LogOut, ChevronDown, Settings, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { User, Download, X, Smartphone, CheckCircle, Menu, LogOut, ChevronDown, Settings, PanelLeftClose, PanelLeftOpen, School } from 'lucide-react'
 import { createClient } from '@/utils/supabase/client'
 import { DashboardRealtimeSync } from '@/components/realtime/DashboardRealtimeSync'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
@@ -27,12 +27,14 @@ export default function DashboardLayout({
   userEmail,
   schoolId,
   studentId,
+  immersive = false,
 }: {
   children: React.ReactNode
   role?: 'admin' | 'teacher' | 'parent' | 'student' | 'super-admin'
   userEmail?: string
   schoolId?: string | null
   studentId?: string | null
+  immersive?: boolean
 }) {
   const pathname = usePathname()
   const activeRole = role || 'admin'
@@ -49,7 +51,10 @@ export default function DashboardLayout({
   const [isSigningOut, setIsSigningOut] = useState(false)
   const userMenuRef = useRef<HTMLDivElement>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
+  const [schoolLogoUrl, setSchoolLogoUrl] = useState<string | null>(null)
+  const [schoolName, setSchoolName] = useState<string | null>(null)
   const [identityName, setIdentityName] = useState<string | null>(null)
+  const [identityEmail, setIdentityEmail] = useState<string | null>(null)
 
   // Keep the mobile drawer modal, scrollable, and keyboard accessible.
   useEffect(() => {
@@ -129,7 +134,10 @@ export default function DashboardLayout({
     getDashboardIdentity()
       .then((identity) => {
         setAvatarUrl(identity?.avatarUrl || null)
+        setSchoolLogoUrl(identity?.schoolLogoUrl || null)
+        setSchoolName(identity?.schoolName || null)
         setIdentityName(identity?.name || null)
+        setIdentityEmail(identity?.email || null)
       })
       .catch((error: unknown) => {
         console.error('Could not load dashboard identity:', error)
@@ -258,6 +266,8 @@ export default function DashboardLayout({
     'super-admin': '/admin/super-admin',
   }[activeRole]
 
+  if (immersive) return <>{children}</>
+
   return (
     <div className="relative flex min-h-dvh bg-transparent">
       {mounted && <DashboardRealtimeSync role={role} />}
@@ -284,7 +294,16 @@ export default function DashboardLayout({
         aria-label={isSidebarOpen ? 'Navigation Menu' : undefined}
         className={`${isSidebarOpen ? 'relative z-[2001]' : 'z-50'} lg:static lg:z-auto ${isSidebarOpen ? '' : 'hidden lg:block'} ${isDesktopSidebarVisible ? '' : 'lg:hidden'}`}
       >
-        <Sidebar role={activeRole} isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
+        <Sidebar
+          role={activeRole}
+          avatarUrl={avatarUrl}
+          schoolLogoUrl={schoolLogoUrl}
+          schoolName={schoolName}
+          identityName={identityName}
+          userEmail={identityEmail || userEmail}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+        />
       </div>
 
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
@@ -313,7 +332,28 @@ export default function DashboardLayout({
             >
               <Menu className="w-5 h-5" />
             </button>
-            <h1 className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 sm:tracking-[0.18em] dark:text-slate-400">Dashboard <span className="px-1 text-slate-300">/</span> <span className="text-slate-900 dark:text-white">{activeRole}</span></h1>
+            {['teacher', 'parent', 'student'].includes(activeRole) && schoolName ? (
+              <div className="flex min-w-0 max-w-[calc(100vw-220px)] items-center gap-2 rounded-xl border border-slate-200 bg-white/75 px-2 py-1.5 shadow-sm dark:border-slate-700 dark:bg-slate-900/75 sm:max-w-[280px] sm:gap-3 sm:px-3">
+                <div className="grid size-8 shrink-0 place-items-center overflow-hidden rounded-lg border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 sm:size-9">
+                  {schoolLogoUrl ? (
+                    <img
+                      src={schoolLogoUrl}
+                      alt={`${schoolName} logo`}
+                      className="h-full w-full object-contain"
+                      onError={(event) => { event.currentTarget.style.display = 'none' }}
+                    />
+                  ) : (
+                    <School className="size-4 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+                  )}
+                </div>
+                <div className="min-w-0 leading-tight">
+                  <p className="hidden truncate text-[9px] font-bold uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400 sm:block sm:text-[10px]">School</p>
+                  <p className="truncate text-xs font-extrabold text-slate-900 dark:text-white sm:text-sm" title={schoolName}>{schoolName}</p>
+                </div>
+              </div>
+            ) : (
+              <h1 className="truncate text-xs font-semibold uppercase tracking-[0.12em] text-slate-500 sm:tracking-[0.18em] dark:text-slate-400">Dashboard <span className="px-1 text-slate-300">/</span> <span className="text-slate-900 dark:text-white">{activeRole}</span></h1>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-2 sm:gap-4">
@@ -331,7 +371,7 @@ export default function DashboardLayout({
               >
                 <div className="text-right hidden md:block">
                   <p className="text-xs font-black text-slate-900 dark:text-white">{identityName || 'EL LEARNERS'}</p>
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{userEmail || `${activeRole} Portal`}</p>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{identityEmail || userEmail || `${activeRole} Portal`}</p>
                 </div>
                 <div className="w-10 h-10 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-md overflow-hidden">
                   {avatarUrl ? (
@@ -352,7 +392,7 @@ export default function DashboardLayout({
                 <div id="dashboard-user-menu" className="dashboard-clay-popover absolute right-0 top-14 z-50 w-56 space-y-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150 dark:border-slate-800 dark:bg-slate-900">
                   <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
                     <p className="text-xs font-black text-slate-900 dark:text-white capitalize">{activeRole} Identity</p>
-                    <p className="text-[10px] font-bold text-slate-400 truncate">{userEmail || 'Active Portal'}</p>
+                    <p className="text-[10px] font-bold text-slate-400 truncate">{identityEmail || userEmail || 'Active Portal'}</p>
                   </div>
                   <button
                     type="button"

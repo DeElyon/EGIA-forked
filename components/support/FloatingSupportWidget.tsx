@@ -1,6 +1,7 @@
 'use client'
 
 import React, { useState, useEffect, useCallback } from 'react'
+import { usePathname } from 'next/navigation'
 import { MessageSquare, Phone, Mail, X, ExternalLink, HelpCircle, Send, CheckCircle2, Loader2, Sparkles } from 'lucide-react'
 import { getFloatingPanelLayout, useDraggableFab } from '@/components/floating/use-draggable-fab'
 import { FloatingPortal } from '@/components/floating/FloatingPortal'
@@ -9,6 +10,7 @@ import { createSupportTicket, getSupportTicketReplies } from '@/app/actions/supp
 import { toast } from 'sonner'
 
 export function FloatingSupportWidget() {
+  const pathname = usePathname()
   const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 184) }), [])
   const fab = useDraggableFab<HTMLButtonElement>('fab_pos_secondary', defaultPosition)
   const [isOpen, setIsOpen] = useState(false)
@@ -21,7 +23,7 @@ export function FloatingSupportWidget() {
   const [contactName, setContactName] = useState('')
   const [contactEmail, setContactEmail] = useState('')
   const [submitting, setSubmitting] = useState(false)
-  const [submittedTicket, setSubmittedTicket] = useState<any | null>(null)
+  const [submittedTicket, setSubmittedTicket] = useState<Awaited<ReturnType<typeof createSupportTicket>> | null>(null)
   const [ticketReplies, setTicketReplies] = useState<Awaited<ReturnType<typeof getSupportTicketReplies>>>([])
 
   // Close modal when pressing Escape key
@@ -100,8 +102,8 @@ export function FloatingSupportWidget() {
       } else {
         toast.error('Could not submit support request. Please try again.')
       }
-    } catch (err: any) {
-      toast.error(err?.message || 'Failed to submit support request.')
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : 'Failed to submit support request.')
     } finally {
       setSubmitting(false)
     }
@@ -109,6 +111,8 @@ export function FloatingSupportWidget() {
 
   const fabHeight = fab.ref.current?.offsetHeight ?? 56
   const panelLayout = getFloatingPanelLayout(fab.position, fabHeight)
+
+  if (pathname?.startsWith('/dashboard/student/assessments/cbt/') && pathname.endsWith('/take')) return null
 
   return (
     <FloatingPortal>
