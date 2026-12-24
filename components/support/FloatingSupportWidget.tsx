@@ -11,7 +11,7 @@ import { toast } from 'sonner'
 
 export function FloatingSupportWidget() {
   const pathname = usePathname()
-  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 184) }), [])
+  const defaultPosition = useCallback((width: number, height: number) => ({ x: width - 72, y: Math.max(8, height - 204) }), [])
   const fab = useDraggableFab<HTMLButtonElement>('fab_pos_secondary', defaultPosition)
   const [isOpen, setIsOpen] = useState(false)
   const [mode, setMode] = useState<'HOME' | 'SUBMIT' | 'MY_TICKETS'>('HOME')
