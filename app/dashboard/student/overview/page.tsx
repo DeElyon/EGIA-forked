@@ -18,6 +18,7 @@ import { auth } from '@/lib/auth'
 import Link from 'next/link'
 import DashboardLayout from '@/components/layout/dashboard-layout'
 import { PrintButton } from '@/components/ui/print-button'
+import { AnimatedCircularProgressBar } from '@/components/ui/animated-circular-progress-bar'
 
 export default async function StudentOverviewPage() {
   const session = await auth.getSession()
@@ -39,6 +40,7 @@ export default async function StudentOverviewPage() {
     assignments: 0,
     curriculumProgress: 65
   }
+  const curriculumProgress = Math.min(100, Math.max(0, Number(dynamicStats.curriculumProgress) || 0))
 
   const aiRecommendation = data.aiRecommendation || {
     subject: 'Mathematics',
@@ -66,7 +68,7 @@ export default async function StudentOverviewPage() {
               </div>
               <h1 className="text-4xl md:text-5xl font-black tracking-tight mb-4">Hello, {studentProfile?.firstName || 'Student'}.</h1>
               <p className="text-slate-400 text-lg font-medium max-w-xl">
-                 You're doing great! You've completed {dynamicStats.curriculumProgress}% of this term's curriculum.
+                 You're doing great! You've completed {curriculumProgress}% of this term's curriculum.
                  Check your upcoming assessments below.
               </p>
            </div>
@@ -182,14 +184,19 @@ export default async function StudentOverviewPage() {
                <CardHeader className="p-8 pb-4">
                   <CardTitle className="text-lg font-black">Learning Progress</CardTitle>
                </CardHeader>
-               <CardContent className="p-8 pt-0 space-y-8">
-                  <div>
-                    <div className="flex justify-between text-sm mb-3">
-                      <span className="font-black text-slate-700">First Term Syllabus</span>
-                      <span className="font-black text-orange-600 uppercase tracking-widest">{dynamicStats.curriculumProgress}%</span>
-                    </div>
-                    <div className="w-full bg-slate-100 h-4 rounded-full overflow-hidden shadow-inner">
-                      <div className="bg-gradient-to-r from-orange-500 to-amber-500 h-full rounded-full shadow-lg shadow-orange-200" style={{ width: `${dynamicStats.curriculumProgress}%` }}></div>
+               <CardContent className="flex flex-col gap-7 p-8 pt-0">
+                  <div className="flex items-center gap-5 rounded-2xl bg-slate-50 p-4">
+                    <AnimatedCircularProgressBar
+                      value={curriculumProgress}
+                      label="First term syllabus progress"
+                      size={104}
+                      gaugePrimaryColor="rgb(234 88 12)"
+                      gaugeSecondaryColor="rgb(226 232 240)"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-sm font-black text-slate-800">First Term Syllabus</p>
+                      <p className="mt-1 text-sm leading-6 text-slate-500">Curriculum completed so far this term.</p>
+                      <p className="mt-2 text-xs font-bold text-orange-700">{curriculumProgress}% complete</p>
                     </div>
                   </div>
 

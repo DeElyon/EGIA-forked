@@ -1,12 +1,24 @@
 import Link from 'next/link'
+import { VideoText } from '@/components/ui/video-text'
 
 export function Footer() {
   return (
     <footer className="w-full py-12 bg-slate-950 text-white mt-auto border-t border-slate-800">
       <div className="container mx-auto px-4 max-w-7xl space-y-8">
+        <div className="flex flex-col gap-3 border-b border-slate-800 pb-7 sm:flex-row sm:items-end sm:justify-between">
+          <VideoText
+            src="https://cdn.magicui.design/ocean-small.webm"
+            className="h-16 max-w-[min(100%,560px)] sm:h-[76px]"
+          >
+            EL LEARNERS APP
+          </VideoText>
+          <p className="max-w-sm text-sm leading-6 text-slate-400 sm:pb-1 sm:text-right">
+            A clearer way for schools, families, and learners to stay connected.
+          </p>
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pb-8 border-b border-slate-800 text-xs text-slate-400">
           <div className="space-y-3">
-            <h3 className="text-sm font-black text-white tracking-wider uppercase">EL LEARNERS</h3>
+            <h3 className="text-sm font-black text-white">About EL Learners</h3>
             <p className="leading-relaxed">
               All-in-one Smart School Management System & CBT Exam Portal powered by EL VERSE ECOSYSTEM.
             </p>
