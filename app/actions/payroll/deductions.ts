@@ -33,7 +33,7 @@ export async function computeMonthlyDeductionsAction(schoolId: string, month: st
     `)
   } catch (err) {
     console.error('Error computing monthly deductions:', err)
-    throw new Error('Failed to compute monthly deductions')
+    throw new Error('Failed to compute monthly deductions', { cause: err })
   }
 
   revalidatePath('/dashboard/admin/payroll/deductions')
@@ -69,7 +69,7 @@ export async function reverseDeductionAction(deductionId: string, reason: string
     action: 'DEDUCTION_REVERSAL',
     resource: 'teacher_salary_deductions',
     resourceId: deductionId,
-    details: { reason } as any,
+    details: { reason },
     createdAt: now,
   })
 
@@ -91,12 +91,12 @@ export async function updateTeacherPayConfigAction(teacherId: string, config: {
 
   await checkPrimaryAdmin(session.user.id, session.user.role)
 
-  let wallet = await db.query.teacherWallet.findFirst({
+  const wallet = await db.query.teacherWallet.findFirst({
     where: eq(teacherWallet.teacherId, teacherId)
   })
 
   if (!wallet) {
-    const inserted = await db.insert(teacherWallet).values({
+    await db.insert(teacherWallet).values({
       id: randomUUID(),
       teacherId,
       balance: '0.00',
@@ -107,8 +107,7 @@ export async function updateTeacherPayConfigAction(teacherId: string, config: {
       earlyExitPenaltyPerMinute: (config.earlyExitPenaltyPerMinute ?? 0).toString(),
       absencePenaltyPerDay: (config.absencePenaltyPerDay ?? 0).toString(),
       updatedAt: new Date(),
-    }).returning()
-    wallet = inserted[0]
+    })
   } else {
     await db.update(teacherWallet)
       .set({
@@ -146,22 +145,21 @@ export async function getSalaryDeductionsAction(schoolId: string, month: string,
   })
 
   // Attach teacher info
-  const results: Array<any> = []
-  for (const item of list) {
-    const t = await db.query.teacher.findFirst({
+  const results = await Promise.all(list.map(async (item) => {
+    const teacherProfile = await db.query.teacher.findFirst({
       where: eq(teacher.id, item.teacherId)
     })
-    results.push({
+    return {
       ...item,
       amount: parseFloat(item.amount),
-      teacher: t ? {
-        id: t.id,
-        firstname: t.firstName,
-        lastname: t.lastName,
-        staffcode: t.staffCode,
+      teacher: teacherProfile ? {
+        id: teacherProfile.id,
+        firstname: teacherProfile.firstName,
+        lastname: teacherProfile.lastName,
+        staffcode: teacherProfile.staffCode,
       } : undefined
-    })
-  }
+    }
+  }))
 
   return results
 }

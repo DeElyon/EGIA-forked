@@ -6,7 +6,11 @@ const nextConfig = {
     useTypeScriptCli: false,
     webpackMemoryOptimizations: true,
     cpus: 1,
+    serverActions: {
+      allowedOrigins: ['*.app.github.dev'],
+    },
   },
+  allowedDevOrigins: ['*.app.github.dev'],
   enablePrerenderSourceMaps: false,
   productionBrowserSourceMaps: false,
   typescript: {
@@ -14,10 +18,6 @@ const nextConfig = {
   },
   images: {
     unoptimized: true,
-  },
-  // Allow Server Actions from GitHub Codespaces proxy (x-forwarded-host != origin)
-  serverActions: {
-    allowedDevOrigins: ['localhost:3000', /.*\.app\.github\.dev$/],
   },
 }
 

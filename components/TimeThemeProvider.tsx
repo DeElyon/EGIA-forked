@@ -6,17 +6,9 @@ export function applyTheme(mode: 'auto' | 'light' | 'dark') {
   if (typeof window === "undefined") return
 
   const root = window.document.documentElement
-  let isDark = false
-
-  if (mode === 'dark') {
-    isDark = true
-  } else if (mode === 'light') {
-    isDark = false
-  } else {
-    // Auto mode based on schedule (7:00 PM to 7:00 AM)
-    const currentHour = new Date().getHours()
-    isDark = currentHour < 7 || currentHour >= 19
-  }
+  // Auto mode follows the local schedule (7:00 PM to 7:00 AM).
+  const currentHour = new Date().getHours()
+  const isDark = mode === 'dark' || (mode === 'auto' && (currentHour < 7 || currentHour >= 19))
 
   if (isDark) {
     root.classList.add("dark")

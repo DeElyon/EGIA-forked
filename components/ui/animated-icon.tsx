@@ -18,26 +18,14 @@ export function AnimatedIcon({
 }: AnimatedIconProps) {
   const LucideIcon = (Icons[name] as React.ElementType) || Icons.HelpCircle
 
-  let animClass = ''
-  switch (animation) {
-    case 'bounce':
-      animClass = 'animate-bounce'
-      break
-    case 'spin':
-      animClass = 'animate-spin'
-      break
-    case 'pulse':
-      animClass = 'animate-pulse'
-      break
-    case 'ping':
-      animClass = 'animate-ping'
-      break
-    case 'wiggle':
-      animClass = 'hover:rotate-12 transition-transform duration-200'
-      break
-    default:
-      animClass = ''
-  }
+  const animationClasses = {
+    bounce: 'animate-bounce',
+    spin: 'animate-spin',
+    pulse: 'animate-pulse',
+    ping: 'animate-ping',
+    wiggle: 'hover:rotate-12 transition-transform duration-200',
+  } satisfies Record<NonNullable<AnimatedIconProps['animation']>, string>
+  const animClass = animationClasses[animation]
 
   return (
     <span className={`inline-flex items-center justify-center ${animClass}`}>

@@ -7,7 +7,6 @@ import { revalidatePath } from 'next/cache'
 import { auth } from '@/lib/auth'
 import { randomUUID } from 'crypto'
 import { sanitizeServerError } from '@/lib/errors'
-import { safeErrorMessage } from '@/lib/user-facing-error'
 import { isSuperAdminEmail, isSuperAdminUser } from '@/lib/auth/super-admin'
 import { generateTemporaryPassword } from '@/lib/onboarding-credentials'
 import { sendSchoolApprovalEmailOnce } from '@/lib/school-approval-email'
@@ -178,7 +177,7 @@ export async function processSchoolDeletionRequestAction(requestId: string, conf
     await db.update(schoolDeletionRequest).set({ status: 'FAILED', failureReason: `Deletion failed. Reference: ${requestIdForError}`, updatedAt: new Date() }).where(eq(schoolDeletionRequest.id, requestId))
     console.error('[SERVER ERROR] school deletion failed', { requestId: requestIdForError, error })
     throw new Error(`School deletion did not finish. Retry from Super Admin. Reference: ${requestIdForError}`, {
-      cause: new Error(safeErrorMessage(error, 'Deletion operation failed.')),
+      cause: error,
     })
   }
 }
@@ -233,7 +232,7 @@ export async function getSuperAdminOverviewStats() {
         teacherWallets,
       }
     }, 1, ['super_admin:overview'])
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('getSuperAdminOverviewStats', error, 'Unable to retrieve system statistics.')
   }
 }
@@ -276,28 +275,38 @@ export async function awardStudentGiftAction(data: {
     revalidatePath('/dashboard/super-admin')
     revalidatePath('/dashboard/student/leaderboard')
     return { success: true, giftId }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('awardStudentGiftAction', error, 'Unable to award student gift.')
   }
 }
 
 export async function toggleUserSuspensionAction(userId: string, suspend: boolean, reason?: string) {
   try {
-    await checkSuperAdminPermission()
+    const adminUser = await checkSuperAdminPermission()
 
-    // 1. Update user active status in teacher table
-    await db.update(teacher)
-      .set({ isActive: !suspend, status: suspend ? 'SUSPENDED' : 'APPROVED', updatedAt: new Date() })
-      .where(eq(teacher.userId, userId))
+    await db.transaction(async (tx) => {
+      await tx.update(teacher)
+        .set({ isActive: !suspend, status: suspend ? 'SUSPENDED' : 'APPROVED', updatedAt: new Date() })
+        .where(eq(teacher.userId, userId))
 
-    // 2. Update user active status in student table
-    await db.update(student)
-      .set({ isActive: !suspend, registrationStatus: suspend ? 'SUSPENDED' : 'ACTIVE', updatedAt: new Date() })
-      .where(eq(student.userId, userId))
+      await tx.update(student)
+        .set({ isActive: !suspend, registrationStatus: suspend ? 'SUSPENDED' : 'ACTIVE', updatedAt: new Date() })
+        .where(eq(student.userId, userId))
+
+      await tx.insert(auditLog).values({
+        id: randomUUID(),
+        userId: adminUser.id,
+        action: suspend ? 'USER_SUSPENDED' : 'USER_REACTIVATED',
+        resource: 'user',
+        resourceId: userId,
+        details: { reason: reason?.trim() || null },
+        createdAt: new Date(),
+      })
+    })
 
     revalidatePath('/dashboard/super-admin')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('toggleUserSuspensionAction', error, 'Unable to update account suspension status.')
   }
 }
@@ -356,7 +365,7 @@ export async function recordDisciplinaryAction(data: {
     revalidatePath('/dashboard/admin/disciplinary/cases')
     revalidatePath('/dashboard/super-admin/disciplinary')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('recordDisciplinaryAction', error, 'Unable to record disciplinary action.')
   }
 }
@@ -371,7 +380,7 @@ export async function toggleSchoolParentRegistrationAction(schoolId: string, all
 
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('toggleSchoolParentRegistrationAction', error, 'Unable to update school registration settings.')
   }
 }
@@ -412,7 +421,7 @@ export async function updateSchoolPaymentStatusAction(schoolId: string, status: 
 
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('updateSchoolPaymentStatusAction', error, 'Unable to update school payment status.')
   }
 }
@@ -434,7 +443,7 @@ export async function sendSystemWideNotificationAction(input: {
       targetUsers = await db.select({ id: user.id }).from(user)
     }
 
-    const notificationInserts = targetUsers.map(u => ({
+    const notificationInserts: (typeof notification.$inferInsert)[] = targetUsers.map(u => ({
       id: `notif_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
       userId: u.id,
       schoolId: input.targetSchoolId || null,
@@ -446,13 +455,13 @@ export async function sendSystemWideNotificationAction(input: {
 
     if (notificationInserts.length > 0) {
       for (let i = 0; i < notificationInserts.length; i += 500) {
-        await db.insert(notification).values(notificationInserts.slice(i, i + 500) as any)
+        await db.insert(notification).values(notificationInserts.slice(i, i + 500))
       }
     }
 
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true, count: notificationInserts.length }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('sendSystemWideNotificationAction', error, 'Unable to broadcast system notifications.')
   }
 }
@@ -473,7 +482,7 @@ export async function getAllUsersForSuperAdmin() {
     })
 
     return { success: true, users: usersList }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('getAllUsersForSuperAdmin', error, 'Unable to fetch users list.')
   }
 }
@@ -488,7 +497,7 @@ export async function updateUserRoleAction(userId: string, newRole: string) {
 
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('updateUserRoleAction', error, 'Unable to update user role.')
   }
 }
@@ -500,7 +509,7 @@ export async function deleteUserAccountAction(userId: string) {
     await db.delete(user).where(eq(user.id, userId))
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('deleteUserAccountAction', error, 'Unable to delete user account.')
   }
 }
@@ -527,7 +536,7 @@ export async function getAllCBTsForSuperAdmin() {
         targetClass: cbt.targetClassId ?? null,
       })),
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('getAllCBTsForSuperAdmin', error, 'Unable to retrieve CBT assessments.')
   }
 }
@@ -559,7 +568,7 @@ export async function getPendingSchoolApplicationsAction() {
       .orderBy(desc(schoolRegistrationApplication.submittedAt))
 
     return { success: true, applications }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('getPendingSchoolApplicationsAction', error, 'Unable to fetch school applications queue.')
   }
 }
@@ -595,7 +604,7 @@ export async function reviewSchoolApplicationAction(input: {
     revalidatePath('/dashboard/super-admin/overview')
     revalidatePath('/dashboard/super-admin/applications')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('reviewSchoolApplicationAction', error, 'Failed to update application review state.')
   }
 }
@@ -736,7 +745,7 @@ export async function activateSchoolAdminAction(applicationId: string) {
       activatedUserId: finalUserId,
       approvalEmailSent: emailResult.sent || emailResult.alreadySent,
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('activateSchoolAdminAction', error, 'School admin activation failed.')
   }
 }
@@ -750,7 +759,12 @@ export async function getSuperAdminSupportTicketsAction() {
       orderBy: (ticket, { desc }) => [desc(ticket.createdAt)],
     })
 
-    const result: any[] = []
+    const result: Array<(typeof tickets)[number] & {
+      schoolName: string | null
+      userName: string
+      userEmail: string
+      replies: (typeof supportTicketReply.$inferSelect)[]
+    }> = []
     for (const t of tickets) {
       const userRec = t.userId
         ? await db.query.user.findFirst({ where: eq(user.id, t.userId) })
@@ -767,7 +781,7 @@ export async function getSuperAdminSupportTicketsAction() {
     }
 
     return { success: true, tickets: result }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('getSuperAdminSupportTicketsAction', error, 'Unable to retrieve support tickets.')
   }
 }
@@ -787,7 +801,7 @@ export async function approveSupportTicketAction(ticketId: string) {
     }
     revalidatePath('/dashboard/super-admin/support')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('approveSupportTicketAction', error, 'Failed to approve support ticket.')
   }
 }
@@ -841,7 +855,7 @@ export async function replyToSupportTicketAction(ticketId: string, message: stri
 
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true, replyId }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('replyToSupportTicketAction', error, 'Failed to send response to support ticket.')
   }
 }
@@ -871,7 +885,7 @@ export async function closeSupportTicketAction(ticketId: string, resolution: str
     }
     revalidatePath('/dashboard/super-admin/support')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('closeSupportTicketAction', error, 'Failed to close support ticket.')
   }
 }
@@ -888,7 +902,7 @@ export async function approveCBTAssessmentAction(assessmentId: string, approved:
     revalidatePath('/dashboard/super-admin/cbts')
     revalidatePath('/dashboard/super-admin/overview')
     return { success: true }
-  } catch (error: any) {
+  } catch (error: unknown) {
     return sanitizeServerError('approveCBTAssessmentAction', error, 'Unable to update assessment status.')
   }
 }
@@ -903,8 +917,8 @@ export async function getSchoolApplicationsForSuperAdmin() {
     const applications = await db.select().from(schoolRegistrationApplication).orderBy(desc(schoolRegistrationApplication.submittedAt))
 
     return { success: true, applications }
-  } catch (error: any) {
-    console.error('Failed to fetch school applications for Super Admin:', { requestId, error: error?.message || error })
+  } catch (error: unknown) {
+    console.error('Failed to fetch school applications for Super Admin:', { requestId, error: error instanceof Error ? error.message : error })
     return { success: false, error: 'Unable to retrieve school applications. Please try again.', requestId }
   }
 }
@@ -929,8 +943,8 @@ export async function verifyApplicationDocumentAction(input: {
     revalidatePath('/dashboard/super-admin/overview')
     revalidatePath('/dashboard/super-admin/applications')
     return { success: true }
-  } catch (error: any) {
-    console.error('Failed to verify application document:', { requestId, error: error?.message || error })
+  } catch (error: unknown) {
+    console.error('Failed to verify application document:', { requestId, error: error instanceof Error ? error.message : error })
     return { success: false, error: 'Unable to update document verification status.', requestId }
   }
 }
@@ -1087,8 +1101,8 @@ export async function approveSchoolApplicationAction(input: {
       adminEmail: email,
       approvalEmailSent: emailResult.sent || emailResult.alreadySent,
     }
-  } catch (error: any) {
-    console.error('Failed to approve school application:', { requestId, error: error?.message || error })
+  } catch (error: unknown) {
+    console.error('Failed to approve school application:', { requestId, error: error instanceof Error ? error.message : error })
     return { success: false, error: 'Unable to approve school application. Please try again.', requestId }
   }
 }
@@ -1112,8 +1126,8 @@ export async function rejectSchoolApplicationAction(input: {
     revalidatePath('/dashboard/super-admin/overview')
     revalidatePath('/dashboard/super-admin/applications')
     return { success: true }
-  } catch (error: any) {
-    console.error('Failed to reject school application:', { requestId, error: error?.message || error })
+  } catch (error: unknown) {
+    console.error('Failed to reject school application:', { requestId, error: error instanceof Error ? error.message : error })
     return { success: false, error: 'Unable to reject school application. Please try again.', requestId }
   }
 }

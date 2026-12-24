@@ -1,7 +1,7 @@
 'use client'
 
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, Bot, LoaderCircle, MessageSquare, RotateCcw, Send, Sparkles } from 'lucide-react'
+import { ArrowUpRight, BookOpenCheck, Bot, CircleHelp, ClipboardList, LoaderCircle, MessageSquare, RotateCcw, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { loadLearnAiHistory, saveLearnAiHistory } from '@/lib/learn-ai-history'
 
@@ -16,9 +16,9 @@ const packages = [
 ] as const
 
 const prompts = [
-  'Explain a difficult topic in simple steps.',
-  'Help me plan a lesson or study session.',
-  'Give me practice questions and explain the answers.',
+  { icon: BookOpenCheck, label: 'Understand a topic', prompt: 'Explain a difficult topic in simple steps, then check my understanding.' },
+  { icon: ClipboardList, label: 'Plan a lesson', prompt: 'Help me plan a clear lesson or study session with a short activity.' },
+  { icon: CircleHelp, label: 'Practise a subject', prompt: 'Give me three practice questions and explain each answer.' },
 ]
 
 export function LearnAiChatPage() {
@@ -104,6 +104,8 @@ export function LearnAiChatPage() {
       setBalance(result)
     } catch (requestError) {
       const message = requestError instanceof Error ? requestError.message : 'Learn AI could not answer.'
+      setMessages((current) => current.at(-1)?.role === 'user' && current.at(-1)?.content === text ? current.slice(0, -1) : current)
+      setInput(text)
       setError(message)
       toast.error(message)
     } finally {
@@ -142,16 +144,16 @@ export function LearnAiChatPage() {
   }
 
   return (
-    <div className="grid min-h-[min(72vh,52rem)] gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
-      <section className="flex min-h-[34rem] min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
+    <div className="grid min-h-[min(72vh,52rem)] gap-4 lg:gap-5 xl:grid-cols-[minmax(0,1fr)_18rem]">
+      <section className="flex min-h-[32rem] min-w-0 flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm shadow-slate-900/5 sm:min-h-[36rem]">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-5">
           <div className="flex min-w-0 items-center gap-3">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-700 text-white">
               <Sparkles className="size-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
               <h2 className="font-bold text-slate-900">Learn AI</h2>
-              <p className="text-xs text-slate-500">Answers tailored to your role, school, and current screen</p>
+              <p className="text-xs text-slate-500">Learning support shaped by your school guidance</p>
             </div>
           </div>
           <button type="button" onClick={resetChat} disabled={messages.length === 0 || isSending} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-3 text-xs font-semibold text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
@@ -161,7 +163,7 @@ export function LearnAiChatPage() {
 
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 py-2.5 text-xs sm:px-5">
           <span className="font-semibold text-slate-700">
-            {balance ? `${balance.daily_remaining} daily · ${balance.paid_remaining} monthly tokens` : '23 daily tokens · refresh every 24 hours'}
+            {balance ? `${balance.daily_remaining} daily · ${balance.paid_remaining} pack tokens` : 'Loading your token balance…'}
           </span>
           {balance?.reset_at && <span className="text-slate-500">Refreshes {new Date(balance.reset_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}
         </div>
@@ -169,15 +171,16 @@ export function LearnAiChatPage() {
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-50/70 p-4 sm:p-5" aria-live="polite">
           {messages.length === 0 && (
             <div className="mx-auto flex max-w-2xl flex-col items-center py-8 text-center sm:py-12">
-              <span className="mb-4 grid size-12 place-items-center rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800">
+              <span className="mb-4 grid size-14 place-items-center rounded-2xl bg-emerald-800 text-white shadow-lg shadow-emerald-900/15">
                 <Bot className="size-6" aria-hidden="true" />
               </span>
               <h3 className="text-lg font-bold text-slate-900">What would you like to learn?</h3>
-              <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">Ask a question, explore a topic, or get help preparing for a lesson or assessment.</p>
-              <div className="mt-6 grid w-full gap-2 sm:grid-cols-3">
-                {prompts.map((prompt) => (
-                  <button key={prompt} type="button" onClick={() => void sendMessage(prompt)} disabled={isSending} className="min-h-14 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs font-medium leading-5 text-slate-700 hover:border-emerald-600 hover:bg-emerald-50 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
-                    {prompt}
+              <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">Start with a question or choose a direction. You can refine the answer as you go.</p>
+              <div className="mt-6 grid w-full max-w-2xl gap-2.5 sm:grid-cols-3">
+                {prompts.map(({ icon: Icon, label, prompt }) => (
+                  <button key={label} type="button" onClick={() => void sendMessage(prompt)} disabled={isSending} className="group min-h-24 rounded-xl border border-slate-200 bg-white p-3 text-left transition-colors hover:border-emerald-600 hover:bg-emerald-50/70 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700">
+                    <Icon className="mb-3 size-4 text-emerald-800" aria-hidden="true" />
+                    <span className="block text-xs font-semibold leading-5 text-slate-800">{label}</span>
                   </button>
                 ))}
               </div>
@@ -199,13 +202,19 @@ export function LearnAiChatPage() {
 
         <form onSubmit={submitMessage} className="flex shrink-0 items-end gap-2 border-t border-slate-200 bg-white p-3 sm:p-4">
           <label htmlFor="learn-ai-page-message" className="sr-only">Message Learn AI</label>
-          <textarea
+            <textarea
             id="learn-ai-page-message"
             value={input}
             onChange={(event) => setInput(event.target.value)}
             maxLength={4000}
             rows={2}
-            placeholder="Ask a question…"
+            placeholder="Ask a question… (Enter to send, Shift + Enter for a new line)"
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault()
+                if (input.trim() && !isSending) void sendMessage()
+              }
+            }}
             className="min-h-11 min-w-0 flex-1 resize-y rounded-lg border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-emerald-700 focus:ring-2 focus:ring-emerald-700/20"
           />
           <button type="submit" disabled={isSending || !input.trim()} aria-label="Send message" className="grid size-11 shrink-0 place-items-center rounded-lg bg-emerald-800 text-white hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700 focus-visible:ring-offset-2">
@@ -218,7 +227,7 @@ export function LearnAiChatPage() {
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center gap-2">
             <MessageSquare className="size-4 text-emerald-800" aria-hidden="true" />
-            <h2 className="text-sm font-bold text-slate-900">Token balance</h2>
+            <h2 className="text-sm font-bold text-slate-900">Your balance</h2>
           </div>
           <p className="mt-3 text-2xl font-bold text-slate-900">
             {balance ? balance.daily_remaining + balance.paid_remaining : '—'}
@@ -229,7 +238,7 @@ export function LearnAiChatPage() {
 
         <section className="rounded-xl border border-slate-200 bg-white p-4">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-bold text-slate-900">Monthly packages</h2>
+            <h2 className="text-sm font-bold text-slate-900">Token packs</h2>
             <ArrowUpRight className="size-4 text-slate-400" aria-hidden="true" />
           </div>
           <div className="mt-3 divide-y divide-slate-100">

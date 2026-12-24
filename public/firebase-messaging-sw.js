@@ -1,3 +1,4 @@
+/* global firebase */
 importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging-compat.js');
 firebase.initializeApp({apiKey:'AIzaSyAih9Mm-8SSaxMmAEmsFvXq6NaiM3XNCqg',authDomain:'goodnews-ebd4a.firebaseapp.com',projectId:'goodnews-ebd4a',storageBucket:'goodnews-ebd4a.firebasestorage.app',messagingSenderId:'386371308698',appId:'1:386371308698:web:01b21894092efc459de323'});

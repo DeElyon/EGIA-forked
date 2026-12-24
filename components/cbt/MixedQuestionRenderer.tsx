@@ -8,11 +8,21 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Card, CardContent } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 
+type AnswerValue = string | string[]
+
+interface MixedQuestion {
+  type: string
+  text: string
+  options?: string[]
+  marks?: number
+  explanation?: string | null
+}
+
 interface QuestionRendererProps {
-  question: any;
+  question: MixedQuestion;
   index: number;
-  onAnswer: (answer: any) => void;
-  savedAnswer?: any;
+  onAnswer: (answer: AnswerValue) => void;
+  savedAnswer?: AnswerValue;
 }
 
 export function MixedQuestionRenderer({
@@ -21,13 +31,13 @@ export function MixedQuestionRenderer({
   onAnswer,
   savedAnswer
 }: QuestionRendererProps) {
-  const [answer, setAnswer] = useState(savedAnswer);
+  const [answer, setAnswer] = useState<AnswerValue>(savedAnswer ?? '');
 
   useEffect(() => {
     if (savedAnswer) setAnswer(savedAnswer);
   }, [savedAnswer]);
 
-  const handleAnswerChange = (value: any) => {
+  const handleAnswerChange = (value: AnswerValue) => {
     setAnswer(value);
     onAnswer(value);
   };
@@ -56,7 +66,7 @@ export function MixedQuestionRenderer({
   const renderMultipleChoiceSingle = () => {
     return (
       <RadioGroup
-        value={answer}
+        value={typeof answer === 'string' ? answer : ''}
         onValueChange={handleAnswerChange}
         className="space-y-3"
       >
@@ -70,7 +80,7 @@ export function MixedQuestionRenderer({
                 className="flex-1 cursor-pointer font-medium text-slate-700"
               >
                 <span className="font-bold mr-2 text-purple-600">{letter}.</span>
-                {option.replace(/^[A-D][\.\)]\s*/, '')}
+                {option.replace(/^[A-D][.)]\s*/, '')}
               </Label>
             </div>
           );
@@ -106,7 +116,7 @@ export function MixedQuestionRenderer({
                 className="flex-1 cursor-pointer font-medium text-slate-700"
               >
                 <span className="font-bold mr-2 text-purple-600">{letter}.</span>
-                {option.replace(/^[A-D][\.\)]\s*/, '')}
+                {option.replace(/^[A-D][.)]\s*/, '')}
               </Label>
             </div>
           );
@@ -158,7 +168,7 @@ export function MixedQuestionRenderer({
   const renderTrueFalse = () => {
     return (
       <RadioGroup
-        value={answer}
+        value={typeof answer === 'string' ? answer : ''}
         onValueChange={handleAnswerChange}
         className="flex gap-6"
       >
@@ -177,7 +187,7 @@ export function MixedQuestionRenderer({
   const renderShortAnswer = () => {
     return (
       <textarea
-        value={answer || ''}
+        value={typeof answer === 'string' ? answer : ''}
         onChange={(e) => handleAnswerChange(e.target.value)}
         placeholder="Type your detailed answer here..."
         rows={6}
@@ -194,7 +204,7 @@ export function MixedQuestionRenderer({
             <span className="px-4 py-1 bg-purple-100 text-purple-700 rounded-full text-xs font-black uppercase tracking-wider">
               Question {index + 1}
             </span>
-            {question.marks > 1 && (
+            {(question.marks ?? 0) > 1 && (
               <span className="px-4 py-1 bg-amber-100 text-amber-700 rounded-full text-xs font-black uppercase tracking-wider">
                 {question.marks} Points
               </span>

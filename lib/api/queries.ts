@@ -23,7 +23,7 @@ import { auth } from '@/lib/auth'
 
 export async function getCurrentAdminSchool() {
   try {
-    const session = typeof auth === 'function' ? (auth.getSession ? await auth.getSession() : await (auth as any)()) : await (auth as any).getSession()
+    const session = await auth.getSession()
     if (!session?.user?.id) return null
 
     const userEmail = session.user.email || ''
@@ -31,7 +31,12 @@ export async function getCurrentAdminSchool() {
       where: or(eq(userTable.id, session.user.id), eq(userTable.email, userEmail)),
     })
 
-    const targetSchoolId = (session.user as any)?.schoolId || u?.schoolId || session.user?.user_metadata?.school_id || null
+    const authUser = session.user as typeof session.user & {
+      schoolId?: string | null
+      user_metadata?: Record<string, unknown>
+    }
+    const metadataSchoolId = authUser.user_metadata?.school_id
+    const targetSchoolId = authUser.schoolId || u?.schoolId || (typeof metadataSchoolId === 'string' ? metadataSchoolId : null)
 
     if (!targetSchoolId && session.user?.user_metadata?.school_code) {
       const schByCode = await db.query.school.findFirst({
@@ -190,9 +195,9 @@ export async function getTeacherDashboardData(teacherId: string) {
     }
   }
 
-  let classes: any[] = []
+  let classes: Awaited<ReturnType<typeof getTeacherClasses>> = []
   let totalStudents = 0
-  let upcomingAssessments: any[] = []
+  let upcomingAssessments: (typeof assessment.$inferSelect)[] = []
 
   try {
     classes = await getTeacherClasses(teacherId)
@@ -229,7 +234,10 @@ export async function getTeacherDashboardData(teacherId: string) {
 }
 
 export async function getStudentDashboardData(studentId: string, className: string) {
-  let upcomingAssessments: any[] = []
+  let upcomingAssessments: Array<{
+    assessment: typeof assessment.$inferSelect
+    subject: typeof subject.$inferSelect
+  }> = []
   try {
     upcomingAssessments = await db.select()
       .from(assessment)
@@ -343,7 +351,7 @@ export async function getStudentDashboardData(studentId: string, className: stri
   }
 
   // 5. Syllabus Progress
-  let curriculumProgress = 0
+  let curriculumProgress: number
   try {
     const totalAssessmentsResult = await db.select({
       count: sql<number>`count(*)`
@@ -359,7 +367,7 @@ export async function getStudentDashboardData(studentId: string, className: stri
       curriculumProgress = 65 // Dynamic fallback/starting state
     }
     curriculumProgress = Math.max(10, Math.min(100, curriculumProgress))
-  } catch (err) {
+  } catch {
     curriculumProgress = 65
   }
 
@@ -396,7 +404,7 @@ export async function getStudentDashboardData(studentId: string, className: stri
     console.warn('Could not compute AI study recommendation:', err)
   }
 
-  let recentPayments: any[] = []
+  let recentPayments: (typeof payment.$inferSelect)[] = []
   try {
     recentPayments = await db.select()
       .from(payment)

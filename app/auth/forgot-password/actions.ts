@@ -8,7 +8,7 @@ import { rateLimit } from '@/lib/rate-limit'
 import { db } from '@/lib/db'
 import { passwordResetGrants, user as userTable } from '@/lib/db/schema'
 import { generateOtp, storeOtp, verifyOtp } from '@/lib/otp'
-import { sendOtpEmail } from '@/lib/mailer'
+import { sendOtpEmail, sendPasswordChangedEmail } from '@/lib/mailer'
 import { getSupabaseSecretKey, getSupabaseUrl } from '@/utils/supabase/config'
 
 const emailSchema = z.string().trim().email().max(254)
@@ -33,6 +33,18 @@ export async function requestPasswordResetOtpAction(emailInput: string) {
   }
 
   try {
+    const account = await db.query.user.findFirst({
+      where: eq(userTable.email, email),
+      columns: { id: true },
+    })
+    // Keep the response identical for known and unknown addresses.
+    if (!account) {
+      return {
+        success: true as const,
+        message: 'If an account matches that email, a verification code has been sent.',
+      }
+    }
+
     const otp = generateOtp()
     await storeOtp(email, otp, 'PASSWORD_RESET')
     await sendOtpEmail(email, otp)
@@ -43,8 +55,8 @@ export async function requestPasswordResetOtpAction(emailInput: string) {
   } catch (error) {
     console.error('Password reset verification email could not be sent.', error)
     return {
-      success: false as const,
-      error: 'Verification email could not be sent. Please try again later.',
+      success: true as const,
+      message: 'If an account matches that email, a verification code has been sent.',
     }
   }
 }
@@ -89,6 +101,29 @@ export async function resetPasswordWithGrantAction(tokenInput: string, passwordI
   }
 
   const now = new Date()
+  const [candidateGrant] = await db.select({ email: passwordResetGrants.email })
+    .from(passwordResetGrants)
+    .where(and(
+      eq(passwordResetGrants.tokenHash, hashResetToken(token)),
+      isNull(passwordResetGrants.usedAt),
+      gt(passwordResetGrants.expiresAt, now),
+    ))
+    .limit(1)
+
+  if (!candidateGrant) {
+    return { success: false as const, error: 'Password reset authorization is invalid or expired. Request a new code.' }
+  }
+
+  const account = await db.query.user.findFirst({
+    where: eq(userTable.email, candidateGrant.email),
+    columns: { id: true, email: true, name: true },
+  })
+  const secretKey = account ? getSupabaseSecretKey() : null
+  if (account && !secretKey) {
+    console.error('Supabase admin credentials are unavailable for password recovery.')
+    return { success: false as const, error: 'Password recovery is temporarily unavailable. Request a new code.' }
+  }
+
   const [grant] = await db.update(passwordResetGrants)
     .set({ usedAt: now })
     .where(and(
@@ -102,17 +137,9 @@ export async function resetPasswordWithGrantAction(tokenInput: string, passwordI
     return { success: false as const, error: 'Password reset authorization is invalid or expired. Request a new code.' }
   }
 
-  const account = await db.query.user.findFirst({
-    where: eq(userTable.email, grant.email),
-    columns: { id: true },
-  })
-
   // Keep the response the same for addresses without an application account.
   if (!account) return { success: true as const }
-
-  const secretKey = getSupabaseSecretKey()
   if (!secretKey) {
-    console.error('Supabase admin credentials are unavailable for password recovery.')
     return { success: false as const, error: 'Password recovery is temporarily unavailable. Request a new code.' }
   }
 
@@ -124,7 +151,19 @@ export async function resetPasswordWithGrantAction(tokenInput: string, passwordI
   })
   if (error) {
     console.error('Supabase Auth password recovery failed.', { userId: account.id, error })
+    await db.update(passwordResetGrants)
+      .set({ usedAt: null })
+      .where(and(
+        eq(passwordResetGrants.tokenHash, hashResetToken(token)),
+        eq(passwordResetGrants.usedAt, now),
+      ))
     return { success: false as const, error: 'Password could not be updated. Request a new code and try again.' }
+  }
+
+  try {
+    await sendPasswordChangedEmail({ to: account.email, name: account.name || account.email })
+  } catch (error) {
+    console.error('Password changed notification could not be sent.', { userId: account.id, error })
   }
 
   return { success: true as const }

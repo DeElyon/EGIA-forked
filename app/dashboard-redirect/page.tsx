@@ -39,65 +39,75 @@ export default async function DashboardRedirect() {
 
     switch (role) {
       case 'SUPER_ADMIN':
-        redirect('/dashboard/super-admin/overview')
+        return redirect('/dashboard/super-admin/overview')
 
       case 'SCHOOL_ADMIN':
       case 'ADMIN':
-        redirect('/dashboard/admin/overview')
+        return redirect('/dashboard/admin/overview')
 
       case 'TEACHER': {
-        let profile: any = null
+        let hasProfile = false
         try {
-          profile = await getTeacherProfile(session.user.id)
-          if (!profile) {
-            profile = await createTeacherProfile({})
+          const profile = await getTeacherProfile(session.user.id)
+          if (profile) {
+            hasProfile = true
+          } else {
+            hasProfile = Boolean(await createTeacherProfile({}))
           }
         } catch (e) {
           console.warn('Teacher profile resolution error in DashboardRedirect:', e)
         }
-        redirect(profile ? '/dashboard/teacher/overview' : '/setup-role/teacher')
+        return redirect(hasProfile ? '/dashboard/teacher/overview' : '/setup-role/teacher')
       }
 
       case 'PARENT': {
-        let profile: any = null
+        let hasProfile = false
         try {
-          profile = await getParentProfile(session.user.id)
-          if (!profile) {
-            profile = await createParentProfile({})
+          const profile = await getParentProfile(session.user.id)
+          if (profile) {
+            hasProfile = true
+          } else {
+            hasProfile = Boolean(await createParentProfile({}))
           }
         } catch (e) {
           console.warn('Parent profile resolution error in DashboardRedirect:', e)
         }
-        redirect('/dashboard/parent/overview')
+        return redirect(hasProfile ? '/dashboard/parent/overview' : '/setup-role/parent')
       }
 
       case 'STUDENT':
       case 'PUPIL': {
-        let profile: any = null
+        let hasProfile = false
         try {
-          profile = await getStudentProfile(session.user.id)
-          if (!profile) {
-            profile = await createStudentProfile({})
+          const profile = await getStudentProfile(session.user.id)
+          if (profile) {
+            hasProfile = true
+          } else {
+            hasProfile = Boolean(await createStudentProfile({}))
           }
         } catch (e) {
           console.warn('Student profile resolution error in DashboardRedirect:', e)
         }
-        redirect(profile ? '/dashboard/student/overview' : '/setup-role/student')
+        return redirect(hasProfile ? '/dashboard/student/overview' : '/setup-role/student')
       }
 
       default:
-        redirect('/setup-role')
+        return redirect('/setup-role')
     }
-  } catch (err: any) {
-    if (
-      err?.digest?.startsWith('NEXT_REDIRECT') ||
-      err?.message === 'NEXT_REDIRECT' ||
-      err?.name === 'RedirectError'
-    ) {
+  } catch (err: unknown) {
+    if (isRedirectError(err)) {
       throw err
     }
 
     console.error('DashboardRedirect uncaught exception:', err)
     redirect('/auth/signin?error=Dashboard redirection error. Please sign in again.')
   }
+}
+
+function isRedirectError(error: unknown) {
+  if (!(error instanceof Error)) return false
+  const digest = typeof error === 'object' && 'digest' in error ? error.digest : undefined
+  return (typeof digest === 'string' && digest.startsWith('NEXT_REDIRECT')) ||
+    error.message === 'NEXT_REDIRECT' ||
+    error.name === 'RedirectError'
 }
