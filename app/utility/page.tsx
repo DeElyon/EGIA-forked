@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic'
 
 export default function UtilityPage() {
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-slate-50/70">
       <header className="border-b border-slate-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
           <Link href="/" className="flex items-center gap-2 font-black text-slate-950">

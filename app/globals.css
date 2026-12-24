@@ -281,53 +281,13 @@
   overflow: hidden;
   pointer-events: none;
   background:
-    radial-gradient(ellipse at 8% 16%, rgb(59 130 246 / 13%), transparent 43%),
-    radial-gradient(ellipse at 84% 32%, rgb(16 185 129 / 12%), transparent 42%),
-    radial-gradient(ellipse at 48% 96%, rgb(244 63 94 / 10%), transparent 46%);
-}
-
-.dark .app-wave-backdrop {
-  background:
-    radial-gradient(ellipse at 8% 16%, rgb(59 130 246 / 21%), transparent 43%),
-    radial-gradient(ellipse at 84% 32%, rgb(16 185 129 / 17%), transparent 42%),
-    radial-gradient(ellipse at 48% 96%, rgb(244 63 94 / 16%), transparent 46%);
-}
-
-.app-wave {
-  position: absolute;
-  width: min(80vw, 950px);
-  height: min(48vw, 520px);
-  border-radius: 48%;
-  filter: blur(65px);
-  opacity: .42;
-  animation: app-wave-drift 25s ease-in-out infinite alternate;
-}
-
-.app-wave-blue {
-  top: -18%;
-  left: -22%;
-  background: radial-gradient(ellipse, rgb(59 130 246 / 31%), transparent 68%);
-}
-
-.app-wave-green {
-  top: 24%;
-  right: -28%;
-  background: radial-gradient(ellipse, rgb(16 185 129 / 28%), transparent 68%);
-  animation-delay: -9s;
-  animation-duration: 31s;
-}
-
-.app-wave-red {
-  bottom: -30%;
-  left: 14%;
-  background: radial-gradient(ellipse, rgb(244 63 94 / 25%), transparent 68%);
-  animation-delay: -17s;
-  animation-duration: 34s;
-}
-
-@keyframes app-wave-drift {
-  from { transform: translate3d(-3%, -2%, 0) rotate(-7deg) scale(.98); }
-  to { transform: translate3d(4%, 5%, 0) rotate(8deg) scale(1.08); }
+    radial-gradient(58% 58% at 18.3% 14.6%, #6d8be9 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(58% 58% at 77.5% 22.9%, #3c4de6 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(58% 58% at 53% 49.1%, #633bf8 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(58% 58% at 23.6% 81.5%, #6f1bb7 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(58% 58% at 81.4% 82.6%, #cd56e9 0%, rgba(0, 0, 0, 0) 62%),
+    radial-gradient(58% 58% at 61.5% 94.6%, #eb61f5 0%, rgba(0, 0, 0, 0) 62%),
+    #0a0f1f;
 }
 
 .sidebar-wave {

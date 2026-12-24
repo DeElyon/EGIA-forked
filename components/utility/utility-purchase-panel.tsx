@@ -471,7 +471,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Select({ value, onChange, options, placeholder, showPrice = false }: { value: string; onChange: (value: string) => void; options: CatalogItem[]; placeholder: string; showPrice?: boolean }) {
-  return <select className={inputClass} value={value} onChange={(event) => onChange(event.target.value)}><option value="">{placeholder}</option>{options.map((item) => <option key={itemId(item)} value={itemId(item)}>{itemName(item)}{showPrice && itemPrice(item) > 0 ? ` — ₦${itemPrice(item).toLocaleString()}` : ''}</option>)}</select>
+  return <select className={inputClass} value={value} onChange={(event) => onChange(event.target.value)}><option value="">{placeholder}</option>{options.map((item) => {
+    const category = typeof item.type === 'string' ? item.type.trim() : ''
+    const validityValue = item.days ?? item.validity
+    const validity = typeof validityValue === 'string' || typeof validityValue === 'number' ? String(validityValue).trim() : ''
+    const details = [category, validity].filter(Boolean).join(' · ')
+    return <option key={itemId(item)} value={itemId(item)}>{itemName(item)}{details ? ` (${details})` : ''}{showPrice && itemPrice(item) > 0 ? ` — ₦${itemPrice(item).toLocaleString()}` : ''}</option>
+  })}</select>
 }
 
 function readJson(response: Response) {
