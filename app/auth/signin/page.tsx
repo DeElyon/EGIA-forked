@@ -54,10 +54,11 @@ export default function SignInPage() {
     setPassword('')
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent, submitted?: { email: string; password: string; remember: boolean }) => {
     e.preventDefault()
-    const targetEmail = email.trim()
-    const targetPassword = password
+    const targetEmail = (submitted?.email ?? email).trim()
+    const targetPassword = submitted?.password ?? password
+    if (submitted) setRememberMe(submitted.remember)
 
     if (!targetEmail || !targetPassword) {
       setError('Please provide both your account identifier and password.')
@@ -177,7 +178,7 @@ export default function SignInPage() {
         <ThemeToggle />
       </div>
 
-      <div className="relative z-10 w-full max-w-md space-y-6">
+      <div className="relative z-10 w-full max-w-5xl space-y-5 sm:space-y-6">
         {/* Header */}
         <div className="space-y-3 text-center">
           <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-white/80 px-3.5 py-2 text-xs font-bold uppercase tracking-[0.14em] text-indigo-800 shadow-sm dark:border-indigo-400/20 dark:bg-slate-900/80 dark:text-indigo-200">
@@ -274,7 +275,7 @@ export default function SignInPage() {
                 ]}
                 appLogo="/app-logo.png"
                 imageChangeInterval={5000}
-                maxWidth="56rem"
+                maxWidth="64rem"
                 height="640px"
                 backgroundColor="#ffffff"
                 leftPanelBgColor="#000000"
@@ -299,7 +300,7 @@ export default function SignInPage() {
                     const syntheticEvent = {
                         preventDefault: () => {},
                     } as unknown as React.FormEvent
-                    void handleSubmit(syntheticEvent)
+                    void handleSubmit(syntheticEvent, data)
                 }}
             />
 
