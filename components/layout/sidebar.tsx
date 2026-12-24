@@ -254,48 +254,56 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
       if (!user) return
 
       // Fetch user's school
-      const { data: userRec } = await supabase
+      const userLookup = await supabase
         .from('user')
         .select('schoolid')
         .eq('id', user.id)
-        .maybeSingle() as any
+        .maybeSingle()
+      if (userLookup.error) throw userLookup.error
 
-      const schoolId = (userRec as any)?.schoolid || user.user_metadata?.school_id
+      const userRec = (userLookup as unknown as { data: { schoolid?: string | null } | null }).data
+      const schoolId = userRec?.schoolid || (typeof user.user_metadata?.school_id === 'string' ? user.user_metadata.school_id : null)
 
       if (schoolId) {
-        const { data: sch } = await supabase
+        const schoolLookup = await supabase
           .from('school')
           .select('name, logo_url')
           .eq('id', schoolId)
-          .maybeSingle() as any
+          .maybeSingle()
+        if (schoolLookup.error) throw schoolLookup.error
+        const school = (schoolLookup as unknown as { data: { name?: unknown; logo_url?: unknown } | null }).data
 
-        if (sch) {
+        if (school) {
           setSchoolInfo({
-            name: String((sch as any).name || 'EL LEARNERS'),
-            logoUrl: String((sch as any).logo_url || '/logo.svg')
+            name: typeof school.name === 'string' ? school.name : 'EL LEARNERS',
+            logoUrl: typeof school.logo_url === 'string' ? school.logo_url : '/logo.svg',
           })
         }
       }
 
       // Fetch admin role level if role is admin
       if (role === 'admin') {
-        const { data: roleRec } = await supabase
+        const roleLookup = await supabase
           .from('school_admin_roles')
           .select('level, department')
           .eq('userid', user.id)
           .eq('is_active', true)
-          .maybeSingle() as any
+          .maybeSingle()
+        if (roleLookup.error) throw roleLookup.error
+        const roleRec = (roleLookup as unknown as { data: { level?: unknown; department?: unknown } | null }).data
 
         if (roleRec) {
           setAdminRoleInfo({
-            level: String((roleRec as any).level || 'PRIMARY_ADMIN'),
-            department: (roleRec as any).department ? String((roleRec as any).department) : null,
+            level: typeof roleRec.level === 'string' ? roleRec.level : 'PRIMARY_ADMIN',
+            department: typeof roleRec.department === 'string' ? roleRec.department : null,
           })
         }
       }
     }
 
-    loadSchoolBranding()
+    loadSchoolBranding().catch((error: unknown) => {
+      console.error('Could not load dashboard school branding:', error)
+    })
   }, [role])
 
   React.useEffect(() => {
@@ -364,7 +372,7 @@ export function Sidebar({ role, isOpen = false, onClose }: SidebarProps) {
   return (
     <aside
       className={cn(
-        "sidebar-surface relative isolate w-72 flex flex-col h-dvh text-slate-700 border-r border-slate-200 shadow-xl shadow-slate-900/5 z-50 transition-all duration-300 overflow-y-auto shrink-0",
+        "dashboard-sidebar sidebar-surface relative isolate w-72 flex flex-col h-dvh text-slate-700 border-r border-slate-200 shadow-xl shadow-slate-900/5 z-50 transition-all duration-300 overflow-y-auto shrink-0",
         config.color,
         "fixed lg:static top-0 left-0",
         isOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"

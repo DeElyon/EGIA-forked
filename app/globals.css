@@ -427,3 +427,62 @@
     bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Dashboard surfaces use a restrained clay finish: rounded, softly raised,
+   with a cool highlight that stays readable in both themes. */
+.dashboard-main {
+  background-image:
+    radial-gradient(52rem 34rem at 4% 0%, rgb(109 139 233 / 8%), transparent 72%),
+    radial-gradient(46rem 32rem at 98% 12%, rgb(205 86 233 / 6%), transparent 72%);
+}
+
+.dashboard-main [data-slot="card"]:is([class~="bg-white"], [class~="bg-card"]):not([class*="bg-gradient"]) {
+  border: 1px solid rgb(203 213 225 / 68%);
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, #ffffff 0%, #f8faff 100%);
+  box-shadow:
+    10px 12px 26px rgb(31 41 55 / 9%),
+    -8px -8px 22px rgb(255 255 255 / 82%),
+    inset 1px 1px 0 rgb(255 255 255 / 92%);
+}
+
+.dashboard-header {
+  box-shadow: 0 8px 22px rgb(30 41 59 / 4%);
+}
+
+.dashboard-clay-popover {
+  background: linear-gradient(145deg, #ffffff, #f7f9ff);
+  box-shadow:
+    12px 14px 30px rgb(15 23 42 / 16%),
+    -6px -6px 18px rgb(255 255 255 / 88%),
+    inset 1px 1px 0 rgb(255 255 255 / 95%);
+}
+
+.dashboard-sidebar {
+  box-shadow: 10px 0 28px rgb(15 23 42 / 5%);
+}
+
+.dark .dashboard-main {
+  background-image:
+    radial-gradient(52rem 34rem at 4% 0%, rgb(79 109 209 / 12%), transparent 72%),
+    radial-gradient(46rem 32rem at 98% 12%, rgb(147 51 185 / 9%), transparent 72%);
+}
+
+.dark .dashboard-main [data-slot="card"]:is([class~="bg-white"], [class~="bg-card"]):not([class*="bg-gradient"]) {
+  border-color: rgb(71 85 105 / 70%);
+  background: linear-gradient(145deg, rgb(30 41 59 / 96%), rgb(22 32 50 / 98%));
+  box-shadow:
+    10px 12px 26px rgb(0 0 0 / 24%),
+    -5px -5px 18px rgb(148 163 184 / 5%),
+    inset 1px 1px 0 rgb(255 255 255 / 5%);
+}
+
+.dark .dashboard-header,
+.dark .dashboard-sidebar {
+  box-shadow: 0 8px 22px rgb(0 0 0 / 20%);
+}
+
+.dark .dashboard-clay-popover {
+  background: linear-gradient(145deg, #1e293b, #111c30);
+  box-shadow: 12px 14px 30px rgb(0 0 0 / 35%), inset 1px 1px 0 rgb(255 255 255 / 5%);
+}

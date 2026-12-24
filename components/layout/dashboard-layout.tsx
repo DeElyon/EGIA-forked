@@ -1,6 +1,6 @@
 'use client'
 
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { usePathname } from 'next/navigation'
 import { Sidebar } from '@/components/layout/sidebar'
 import { User, Download, X, Smartphone, CheckCircle, Menu, LogOut, ChevronDown, Settings, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
@@ -46,6 +46,8 @@ export default function DashboardLayout({
   const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isDesktopSidebarVisible, setIsDesktopSidebarVisible] = useState(true)
   const [showUserMenu, setShowUserMenu] = useState(false)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const userMenuRef = useRef<HTMLDivElement>(null)
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null)
   const [identityName, setIdentityName] = useState<string | null>(null)
 
@@ -99,6 +101,28 @@ export default function DashboardLayout({
     setIsSidebarOpen(false)
     setShowUserMenu(false)
   }, [pathname])
+
+  useEffect(() => {
+    if (!showUserMenu) return
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !userMenuRef.current?.contains(event.target)) {
+        setShowUserMenu(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowUserMenu(false)
+        userMenuRef.current?.querySelector<HTMLButtonElement>('[aria-controls="dashboard-user-menu"]')?.focus()
+      }
+    }
+    document.addEventListener('pointerdown', closeOnOutsideClick)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick)
+      window.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [showUserMenu])
 
   useEffect(() => {
     setMounted(true)
@@ -266,7 +290,7 @@ export default function DashboardLayout({
       <div className="flex min-h-dvh min-w-0 flex-1 flex-col">
         <header
           aria-hidden={isSidebarOpen || undefined}
-          className="sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90 sm:h-20 sm:px-6"
+          className="dashboard-header sticky top-0 z-30 flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white/90 px-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-950/90 sm:h-20 sm:px-6"
         >
           <div className="flex min-w-0 items-center gap-2 sm:gap-3">
             <button
@@ -296,11 +320,12 @@ export default function DashboardLayout({
             {mounted && <ThemeToggle />}
             {mounted && <NotificationBell />}
             <div className="h-10 w-[1px] bg-slate-200 dark:bg-slate-700 mx-1 hidden sm:block"></div>
-            <div className="relative flex items-center gap-3 pl-2">
+            <div ref={userMenuRef} className="relative flex items-center gap-3 pl-2">
               <button
+                type="button"
                 onClick={() => setShowUserMenu(!showUserMenu)}
                 aria-expanded={showUserMenu}
-                aria-haspopup="true"
+                aria-controls="dashboard-user-menu"
                 aria-label="User Account Menu"
                 className="flex items-center gap-2 rounded-xl p-1 transition-colors hover:bg-slate-100 focus-visible:ring-2 focus-visible:ring-slate-400 dark:hover:bg-slate-800 sm:gap-3"
               >
@@ -324,12 +349,13 @@ export default function DashboardLayout({
               </button>
 
               {showUserMenu && (
-                <div className="absolute right-0 top-14 w-56 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl z-50 p-2 space-y-1 animate-in fade-in zoom-in-95 duration-150">
+                <div id="dashboard-user-menu" className="dashboard-clay-popover absolute right-0 top-14 z-50 w-56 space-y-1 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl animate-in fade-in zoom-in-95 duration-150 dark:border-slate-800 dark:bg-slate-900">
                   <div className="px-3 py-2 border-b border-slate-100 dark:border-slate-800">
                     <p className="text-xs font-black text-slate-900 dark:text-white capitalize">{activeRole} Identity</p>
                     <p className="text-[10px] font-bold text-slate-400 truncate">{userEmail || 'Active Portal'}</p>
                   </div>
                   <button
+                    type="button"
                     onClick={() => {
                       setShowUserMenu(false)
                       window.location.href = profileHref
@@ -339,6 +365,7 @@ export default function DashboardLayout({
                     <User className="w-3.5 h-3.5" /> My Profile
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setShowUserMenu(false)
                       window.location.href = settingsHref
@@ -350,6 +377,7 @@ export default function DashboardLayout({
                   {showInstallBtn && (
                     <div className="space-y-2 border-t border-slate-100 px-1 pt-2 dark:border-slate-800 lg:hidden">
                       <button
+                        type="button"
                         onClick={handleInstallClick}
                         aria-expanded={showIOSInstructions}
                         className="w-full rounded-xl px-2 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -364,14 +392,24 @@ export default function DashboardLayout({
                     </div>
                   )}
                   <button
+                    type="button"
+                    disabled={isSigningOut}
                     onClick={async () => {
-                      const supabase = createClient()
-                      await supabase.auth.signOut()
-                      window.location.href = '/auth/signin'
+                      setIsSigningOut(true)
+                      try {
+                        const supabase = createClient()
+                        const { error } = await supabase.auth.signOut()
+                        if (error) throw error
+                        window.location.assign('/auth/signin')
+                      } catch (error) {
+                        console.error('Could not sign out of the dashboard:', error)
+                        toast.error('Sign out failed. Please try again.')
+                        setIsSigningOut(false)
+                      }
                     }}
-                    className="w-full text-left px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30 flex items-center gap-2"
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-xs font-bold text-rose-600 hover:bg-rose-50 disabled:cursor-wait disabled:opacity-60 dark:hover:bg-rose-950/30"
                   >
-                    <LogOut className="w-3.5 h-3.5" /> Sign Out
+                    <LogOut className="w-3.5 h-3.5" /> {isSigningOut ? 'Signing out…' : 'Sign out'}
                   </button>
                 </div>
               )}
@@ -381,7 +419,7 @@ export default function DashboardLayout({
 
         <main
           aria-hidden={isSidebarOpen || undefined}
-          className="relative flex-1 bg-transparent pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0"
+          className="dashboard-main relative flex-1 bg-transparent pb-[calc(6rem+env(safe-area-inset-bottom))] lg:pb-0"
         >
           {mounted && <PermissionRequest />}
           {children}
