@@ -139,10 +139,21 @@
   }
   body {
     @apply bg-background text-foreground;
+    background: transparent;
     isolation: isolate;
   }
   html {
     @apply font-sans;
+    min-height: 100%;
+    background:
+      radial-gradient(58% 58% at 18.3% 14.6%, #6d8be9 0%, rgba(0, 0, 0, 0) 62%),
+      radial-gradient(58% 58% at 77.5% 22.9%, #3c4de6 0%, rgba(0, 0, 0, 0) 62%),
+      radial-gradient(58% 58% at 53% 49.1%, #633bf8 0%, rgba(0, 0, 0, 0) 62%),
+      radial-gradient(58% 58% at 23.6% 81.5%, #6f1bb7 0%, rgba(0, 0, 0, 0) 62%),
+      radial-gradient(58% 58% at 81.4% 82.6%, #cd56e9 0%, rgba(0, 0, 0, 0) 62%),
+      radial-gradient(58% 58% at 61.5% 94.6%, #eb61f5 0%, rgba(0, 0, 0, 0) 62%),
+      #0a0f1f;
+    background-attachment: fixed;
   }
 }
 
@@ -282,22 +293,6 @@
 @keyframes notification-enter {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
-}
-
-.app-wave-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  pointer-events: none;
-  background:
-    radial-gradient(58% 58% at 18.3% 14.6%, #6d8be9 0%, rgba(0, 0, 0, 0) 62%),
-    radial-gradient(58% 58% at 77.5% 22.9%, #3c4de6 0%, rgba(0, 0, 0, 0) 62%),
-    radial-gradient(58% 58% at 53% 49.1%, #633bf8 0%, rgba(0, 0, 0, 0) 62%),
-    radial-gradient(58% 58% at 23.6% 81.5%, #6f1bb7 0%, rgba(0, 0, 0, 0) 62%),
-    radial-gradient(58% 58% at 81.4% 82.6%, #cd56e9 0%, rgba(0, 0, 0, 0) 62%),
-    radial-gradient(58% 58% at 61.5% 94.6%, #eb61f5 0%, rgba(0, 0, 0, 0) 62%),
-    #0a0f1f;
 }
 
 .sidebar-wave {
